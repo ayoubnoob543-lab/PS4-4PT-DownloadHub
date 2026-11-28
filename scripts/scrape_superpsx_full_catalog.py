@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "catalog/ps4-games/superpsx-full-catalog-links.json"
 MIRROR_INDEX = ROOT / "catalog/ps4-games/superpsx-mirror-index.json"
 APP_REPO = ROOT / "catalog/ps4-games/superpsx-repo/repo.yml"
+MOCHA_TEXT = ROOT / "catalog/ps4-games/mocha-share-links.txt"
 LIST_URL = "https://raw.githubusercontent.com/tutw/SuperPSX-PS4-GameList/main/ps4_games_list.json"
 USER_AGENT = "Mozilla/5.0 (compatible; PS4CatalogResearch/2.0)"
 TIMEOUT = (8, 18)
@@ -447,12 +448,29 @@ def extract_game_page(game):
     return found
 
 
+def write_mocha_text(result):
+    """Write only Mocha share URLs, one game and URL per line."""
+    MOCHA_TEXT.parent.mkdir(parents=True, exist_ok=True)
+    rows, seen = [], set()
+    for item in result.get("links", []):
+        url = item.get("url", "")
+        if not is_mocha_share_url(url) or url in seen:
+            continue
+        seen.add(url)
+        rows.append((item.get("title", ""), url))
+    rows.sort(key=lambda pair: (pair[0].casefold(), pair[1]))
+    MOCHA_TEXT.write_text("".join("{}\\t{}\\n".format(title, url) for title, url in rows), encoding="utf-8")
+    return len(rows)
+
+
 def write_outputs(result, include_derived=True):
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    if result.get("selection") == "mocha_only":
+        write_mocha_text(result)
     tmp_out = OUT.with_suffix(OUT.suffix + ".tmp")
     tmp_out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp_out.replace(OUT)
-    if not include_derived:
+    if not include_derived or result.get("selection") == "mocha_only":
         return
     resolved = []
     for item in result["links"]:
@@ -495,12 +513,17 @@ def write_outputs(result, include_derived=True):
     APP_REPO.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def process_game(game, resolve_delay):
+def process_game(game, resolve_delay, mocha_only=False):
     name, url = game.get("name"), game.get("url")
     if not name or not url:
         return game, [], {"title": name or "", "url": url or "", "error": "entry_missing_name_or_url"}
     try:
         links = extract_game_page({"name": name, "url": url})
+        if mocha_only:
+            # Mocha /share/ URLs are usable share links; preserve them verbatim.
+            # Do not make extra requests to resolve them.
+            links = [link for link in links if is_mocha_share_url(link.get("url", ""))]
+            return game, links, None
         cache = {}
         for link in links:
             if link["url"] not in cache:
@@ -516,6 +539,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=100, help="number of popular games to test (default: 100; 0 = all)")
     parser.add_argument("--top-popular", action="store_true", help="select games in curated popularity order instead of source-list order")
+    parser.add_argument("--mocha-only", action="store_true", help="collect only public mocha.my/share links from the entire source catalog; do not resolve them")
     parser.add_argument("--delay", type=float, default=0.15, help="per-worker delay between game pages")
     parser.add_argument("--start", type=int, default=0, help="zero-based source offset")
     parser.add_argument("--resolve-delay", type=float, default=0.05)
@@ -536,7 +560,9 @@ def main():
     source = session().get(LIST_URL, timeout=TIMEOUT)
     source.raise_for_status()
     all_games = source.json().get("games", [])
-    if args.top_popular:
+    if args.mocha_only:
+        games = all_games
+    elif args.top_popular:
         by_title = {normalize_title(g.get("name")): g for g in all_games if g.get("name")}
         ranked = []
         missing_popular = []
@@ -560,7 +586,7 @@ def main():
         "processed_games": [], "links": [], "errors": [], "resolution_errors": [],
         "host_priority": {family: priority for _, priority, family in HOST_PRIORITY},
         "workers": args.workers,
-        "selection": "top_popular" if args.top_popular else "source_order",
+        "selection": "mocha_only" if args.mocha_only else ("top_popular" if args.top_popular else "source_order"),
         "cover_image_count": sum(1 for x in []),
         "note": "All publicly visible links are retained, including game, update and DLC links. Redirects and public HTML continuation links are followed; no CAPTCHA, login, anti-bot, form, or JavaScript challenge is bypassed.",
     }
@@ -593,7 +619,7 @@ def main():
 
     completed_now = 0
     with ThreadPoolExecutor(max_workers=args.workers, thread_name_prefix="superpsx") as pool:
-        futures = {pool.submit(process_game, game, args.resolve_delay): game for game in pending}
+        futures = {pool.submit(process_game, game, args.resolve_delay, args.mocha_only): game for game in pending}
         for future in as_completed(futures):
             game, links, error = future.result()
             result["errors"] = [e for e in result["errors"] if e.get("url") != game.get("url")]
@@ -619,8 +645,12 @@ def main():
             )
 
     write_outputs(result)
-    counts = Counter(x["host_family"] for x in result["links"])
-    print(f"DONE: {result['processed']}/{result['total_in_run']} games; {len(result['links'])} links; hosts={dict(counts)}; errors={len(result['errors'])}")
+    if args.mocha_only:
+        count = write_mocha_text(result)
+        print("DONE: {}/{} games; {} unique Mocha share links; errors={}; output={}".format(result["processed"], result["total_in_run"], count, len(result["errors"]), MOCHA_TEXT))
+    else:
+        counts = Counter(x["host_family"] for x in result["links"])
+        print(f"DONE: {result['processed']}/{result['total_in_run']} games; {len(result['links'])} links; hosts={dict(counts)}; errors={len(result['errors'])}")
 
 
 if __name__ == "__main__":
