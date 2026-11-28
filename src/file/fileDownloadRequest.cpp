@@ -126,7 +126,7 @@ int fileDownloadRequest::initDownload(download * download) {
     std::unique_lock<std::mutex> httpLock(httpMutex);
     int ret = -1;
     LOG << "HTTP download begin url=" << sourceURL << " destination=" << destinationPath
-        << " resume=" << downloadedBytes << " context=" << libhttpCtxId;
+        << " resume=" << downloadedBytes.load() << " context=" << libhttpCtxId;
     if(!verifyURL(sourceURL.c_str(),true)){
         std::string message = "INVALID URL AT ";
         message+=sourceURL;
@@ -200,7 +200,7 @@ int fileDownloadRequest::initDownload(download * download) {
 
     err:
     termRequest();
-    LOG << "HTTP download end result=" << ret << " downloaded=" << downloadedBytes
+    LOG << "HTTP download end result=" << ret << " downloaded=" << downloadedBytes.load()
         << " total=" << fileSizeBytes << " failed=" << failed << " finished=" << finished;
     return ret;
 }
@@ -529,7 +529,7 @@ int fileDownloadRequest::downloadLoop() {
     if(out.fail())
         return downloadError("File could not be opened");
     LOG << "HTTP body read begin request=" << requestID << " path=" << destinationPath
-        << " expected=" << fileSizeBytes << " resumeAt=" << downloadedBytes;
+        << " expected=" << fileSizeBytes << " resumeAt=" << downloadedBytes.load();
 
     this->lastCheckpointTime = std::chrono::high_resolution_clock::now();
     lastCheckPointBytes = downloadedBytes;
@@ -559,7 +559,7 @@ int fileDownloadRequest::downloadLoop() {
             }
             downloadedBytes += toWrite;
             if (downloadedBytes >= nextLogBytes) {
-                LOG << "HTTP body progress bytes=" << downloadedBytes << "/" << fileSizeBytes;
+                LOG << "HTTP body progress bytes=" << downloadedBytes.load() << "/" << fileSizeBytes;
                 nextLogBytes = downloadedBytes + 8 * ONE_MB;
             }
         }
@@ -581,8 +581,8 @@ int fileDownloadRequest::downloadLoop() {
         downloading = false;
         finished = true;
     }
-    LOG << "HTTP body read end downloaded=" << downloadedBytes << "/" << fileSizeBytes
-        << " paused=" << paused << " finished=" << finished;
+    LOG << "HTTP body read end downloaded=" << downloadedBytes.load() << "/" << fileSizeBytes
+        << " paused=" << paused.load() << " finished=" << finished;
 
     return 0;
 }
