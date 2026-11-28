@@ -24,7 +24,7 @@ private:
     OrbisDialogStatus status;
     OrbisDialogResult result;
     OrbisImeDialogSetting param;
-    uint16_t buffer[KEYBOARD_MAX_INPUT_LENGTH];
+    wchar_t buffer[KEYBOARD_MAX_INPUT_LENGTH];
 
     bool entered;
 
@@ -46,7 +46,7 @@ private:
     FT_Face font{};
 
     std::string text;
-    std::u16string title_u16;
+    std::wstring title_wide;
     void disableKeyboard();
 public:
     keyboardInput(Scene2D * mainScene, FT_Face font, int x, int y, int width, int height, const char * keyboardTitle = "Title", const char * placeHolderText = "Input Text...", OrbisImeType keyboardType = ORBIS_TYPE_BASIC_LATIN, OrbisButtonLabel buttonLabel = ORBIS_BUTTON_LABEL_SEARCH);
