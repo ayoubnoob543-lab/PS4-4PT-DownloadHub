@@ -8,11 +8,14 @@
 #include <string>
 #include <chrono>
 #include <regex>
+#include <mutex>
 
 class download;
 class fileDownloadRequest {
 private:
     static int libhttpCtxId;
+    // Serializes every SceHttp object lifecycle against the shared global context.
+    static std::mutex httpMutex;
     static const char *eoh;
     static std::regex getUrlRegex();
     static std::string encodeURL(const std::string& url);
