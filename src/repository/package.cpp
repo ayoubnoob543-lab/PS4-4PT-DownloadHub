@@ -14,7 +14,7 @@
 #include <sstream>
 #include <algorithm>
 #include <orbis/AppInstUtil.h>
-#include <orbis/bgft.h>
+#include <orbis/Bgft.h>
 #include <orbis/UserService.h>
 
 package::package(const char*url, bool local, bool * failed, const char * type, const char * repositoryName){
