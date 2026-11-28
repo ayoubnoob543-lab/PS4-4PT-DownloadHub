@@ -43,6 +43,11 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Install Go for create-fself
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+
       - name: Install pinned OpenOrbis toolchain
         run: |
           set -euo pipefail
@@ -60,6 +65,13 @@ jobs:
           echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN" >> "$GITHUB_ENV"
           echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
+
+      - name: Build OpenOrbis create-fself utility
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/OpenOrbis/create-fself.git "$RUNNER_TEMP/create-fself"
+          (cd "$RUNNER_TEMP/create-fself/cmd/create-fself" && go build -o "$OO_PS4_TOOLCHAIN/bin/linux/create-fself" -modfile=go-linux.mod)
+          chmod +x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
 
       - name: Build and install libjbc
         run: |
@@ -91,10 +103,13 @@ jobs:
           set -euo pipefail
           test -f "$OO_PS4_TOOLCHAIN/lib/libjbc.a"
           test -f "$OO_PS4_TOOLCHAIN/lib/libyaml-cpp.a"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-gp4"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
-          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-eboot"
+          ls -la "$OO_PS4_TOOLCHAIN/bin/linux"
+          for tool in create-gp4 PkgTool.Core create-fself create-eboot; do
+            if [ ! -x "$OO_PS4_TOOLCHAIN/bin/linux/$tool" ]; then
+              echo "::error::Missing OpenOrbis build tool: $tool"
+              exit 1
+            fi
+          done
 
       - name: Compile and package
         run: |
