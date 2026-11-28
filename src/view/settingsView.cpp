@@ -30,7 +30,7 @@ settingsView::settingsView(Scene2D *mainScene, FT_Face fontLarge, FT_Face fontMe
         flags.emplace_back(tempFlag);
     }
 
-    textColor = {0,0,0};
+    textColor = {235, 240, 248};
 
     selectedBorder = new PNG(LANG_FLAG_PATH "boxSelectedThin.png",flagWidth,flagHeight);
     selected = 0;
