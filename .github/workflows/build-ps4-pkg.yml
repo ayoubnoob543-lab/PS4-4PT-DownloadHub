@@ -63,6 +63,7 @@ jobs:
       - name: Build and install libjbc
         run: |
           set -euo pipefail
+          curl -fL --retry 3 https://raw.githubusercontent.com/bucanero/oosdk_libraries/master/build_rules.mk -o "$OO_PS4_TOOLCHAIN/build_rules.mk"
           git clone --depth 1 https://github.com/bucanero/ps4-libjbc.git "$RUNNER_TEMP/ps4-libjbc"
           make -C "$RUNNER_TEMP/ps4-libjbc" install
 
