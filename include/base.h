@@ -6,7 +6,7 @@
 #define CYDI4_BASE_H
 
 //APP VERSION
-#define APP_VERSION 2.76
+#define APP_VERSION 2.77
 #define APP_TITLEID "PAPT00275"
 #define MAIN_URL "https://www.4pt-project.com/"
 
@@ -50,7 +50,7 @@
 //Networking
 #define DOWNLOAD_SPEED_SMOOTHING_FACTOR 0.005
 #define ONE_MB 10e5
-#define USER_AGENT "PS4-4PT/2.76"
+#define USER_AGENT "AYOUB-PS4/2.77"
 #define HTTP_SUCCESS 1
 #define BGFT_HEAP_SIZE (1 * 1024 * 1024)
 #define HTTP_HEAP_SIZE (1024 * 1024)
