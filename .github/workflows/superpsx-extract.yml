@@ -9,6 +9,7 @@ on:
     paths:
       - "scripts/scrape_superpsx_full_catalog.py"
       - "catalog/ps4-games/mocha-supplemental-links.tsv"
+      - "catalog/ps4-games/mocha-catalog.tsv"
       - ".github/workflows/superpsx-extract.yml"
   schedule:
     - cron: "15 3 * * *"
@@ -59,7 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           test -f catalog/ps4-games/mocha-share-links.txt
+          test -f catalog/ps4-games/mocha-catalog.tsv
           echo "Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
+          echo "Typed catalog rows: $(($(wc -l < catalog/ps4-games/mocha-catalog.tsv)-1))"
           if grep -Ev $'^[^\t]*\thttps?://([^/]*\.)?mocha\.my/share/[^[:space:]]+$' catalog/ps4-games/mocha-share-links.txt; then
             echo "Unexpected non-Mocha entry found."
             exit 1
@@ -69,10 +72,10 @@ jobs:
         if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         run: |
           set -euo pipefail
-          FILE="catalog/ps4-games/mocha-share-links.txt"
+          FILES="catalog/ps4-games/mocha-share-links.txt catalog/ps4-games/mocha-catalog.tsv"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$FILE"
+          git add $FILES
           if git diff --cached --quiet; then
             echo "Mocha text list is unchanged."
             exit 0
@@ -88,6 +91,7 @@ jobs:
             if [ -f catalog/ps4-games/mocha-share-links.txt ]; then
               echo "- Unique Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
               echo "- Output: catalog/ps4-games/mocha-share-links.txt"
+              echo "- Typed output: catalog/ps4-games/mocha-catalog.tsv"
             else
               echo "- No text output was generated."
             fi
@@ -98,6 +102,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mocha-share-links
-          path: catalog/ps4-games/mocha-share-links.txt
+          path: |
+            catalog/ps4-games/mocha-share-links.txt
+            catalog/ps4-games/mocha-catalog.tsv
           if-no-files-found: warn
           retention-days: 30
