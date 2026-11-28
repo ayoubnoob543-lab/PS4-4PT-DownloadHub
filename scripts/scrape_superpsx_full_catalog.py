@@ -198,7 +198,7 @@ def kind(label):
 
 
 def link_context(node, root, page_url):
-    """Build bounded context from the link, its local block and nearest section heading."""
+    """Collect link text plus nearby section/row labels without swallowing the whole article."""
     label = node.get_text(" ", strip=True)
     block = label
     for parent in node.find_parents(["li", "tr", "p", "section", "div"]):
@@ -206,12 +206,35 @@ def link_context(node, root, page_url):
         if candidate and len(candidate) <= 700:
             block = candidate
             break
+
+    # Some pages put "Updates" / "DLC" in a sibling heading or label rather
+    # than in the link's own paragraph. Inspect a few preceding siblings at
+    # each nearby DOM level, stopping at the content root.
+    nearby = []
+    current = node
+    for _ in range(5):
+        parent = getattr(current, "parent", None)
+        if parent is None:
+            break
+        siblings = list(current.previous_siblings)[-4:]
+        for sibling in siblings:
+            value = sibling.get_text(" ", strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
+            if value:
+                nearby.append(value[:180])
+        current = parent
+        if current is root:
+            break
+
     heading = ""
-    for previous in node.find_all_previous(["h1", "h2", "h3", "h4", "h5", "h6"]):
+    for previous in node.find_all_previous(["h1", "h2", "h3", "h4", "h5", "h6", "strong", "b"]):
         heading = previous.get_text(" ", strip=True)
-        break
+        if heading:
+            break
+
+    attrs = " ".join(str(node.get(key, "")) for key in ("aria-label", "title", "data-title", "data-label"))
     href = urljoin(page_url, (node.get("href") or node.get("data-href") or node.get("data-url") or "").strip())
-    return " ".join(part for part in (label, block, heading, urlparse(href).path) if part), block or label, heading
+    context = " ".join(part for part in (label, block, heading, attrs, " ".join(nearby), urlparse(href).path) if part)
+    return context[:1200], block or label, heading
 
 
 def page_image(soup, page_url):
@@ -502,15 +525,16 @@ def write_mocha_text(result):
             continue
         seen.add(url)
         title = item.get("title", "").strip()
-        category = item.get("type", "")
-        if category not in ("game", "update", "dlc"):
-            category = kind(" ".join((
-                item.get("type_context", ""),
-                item.get("section_heading", ""),
-                item.get("description", ""),
-                item.get("link_label", ""),
-                title,
-            )))
+        # Recompute from the richest captured context. The extraction stage's
+        # default "game" label is provisional and must never suppress an
+        # Update/DLC label discovered from section text or nearby siblings.
+        category = kind(" ".join((
+            item.get("type_context", ""),
+            item.get("section_heading", ""),
+            item.get("description", ""),
+            item.get("link_label", ""),
+            item.get("version", "") or "",
+        )))
         rows.append((category, title, url))
     if MOCHA_SUPPLEMENTAL.exists():
         for raw_line in MOCHA_SUPPLEMENTAL.read_text(encoding="utf-8").splitlines():
