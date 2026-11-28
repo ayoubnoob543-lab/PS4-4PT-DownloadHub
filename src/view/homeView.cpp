@@ -67,7 +67,7 @@ void homeView::updateView() {
     logo->Draw(mainScene,logoX,logoY);
     mainScene->DrawText((char*) welcomeText.c_str(),fontLarge,100,400,bgColor,textColor);
     mainScene->DrawText((char*) welcomeSubText.c_str(),fontMedium,100,600,bgColor,textColor);
-    mainScene->DrawText((char*) "BIBLIOTECA DE PAQUETES PS4", fontSmall, 100, 650, bgColor, textColor);
+    mainScene->DrawText((char*) "EXPLORA LA BIBLIOTECA PS4", fontSmall, 100, 650, bgColor, textColor);
     mainScene->DrawText((char*) pkgLink.c_str(),fontMedium,keyboardX,700,bgColor,textColor);
     keyboardInput->updateView();
     if(keyboardInput->hasEntered())
