@@ -14,10 +14,10 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: "Games to process (0 = all; partial runs are saved automatically too)"
+        description: "Popular games to test (100 = top popular; 0 = all)"
         type: number
         required: true
-        default: 0
+        default: 100
       start:
         description: "Resume offset (0 = full catalog; partial runs update latest-partial too)"
         type: number
@@ -27,12 +27,12 @@ on:
         description: "Per-worker delay between game pages in seconds"
         type: number
         required: true
-        default: 0.15
+        default: 0.0
       resolve_delay:
         description: "Delay between mirror resolution requests in seconds"
         type: number
         required: true
-        default: 0.05
+        default: 0.0
 
 permissions:
   actions: read
@@ -64,32 +64,24 @@ jobs:
       - name: Validate scraper syntax
         run: python -m py_compile scripts/scrape_superpsx_full_catalog.py
 
-      - name: Restore previous partial catalog (1402 games already scanned)
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: superpsx-full-mirror-catalog
-          path: catalog/ps4-games
-          run-id: 46040713168
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Extract all pages and resolve public mirror hops
         env:
-          GAME_LIMIT: ${{ inputs.limit || '0' }}
+          GAME_LIMIT: ${{ inputs.limit || '100' }}
           START_AT: ${{ inputs.start || '0' }}
           REQUEST_DELAY: ${{ inputs.delay || '0.15' }}
           RESOLVE_DELAY: ${{ inputs.resolve_delay || '0.05' }}
-          WORKERS: '16'
+          WORKERS: '32'
         run: |
           set -euo pipefail
           python scripts/scrape_superpsx_full_catalog.py \
             --limit "$GAME_LIMIT" \
+            --top-popular \
             --start "$START_AT" \
             --delay "$REQUEST_DELAY" \
             --resolve-delay "$RESOLVE_DELAY" \
             --workers "$WORKERS" \
             --checkpoint-every 20 \
-            --only-missing
+            
 
       - name: Check that the run is complete before publishing
         if: success()
@@ -103,8 +95,8 @@ jobs:
           data = json.loads(path.read_text(encoding="utf-8"))
           expected = data.get("total_in_run", -1)
           processed = data.get("processed", -2)
-          if int(os.environ["GAME_LIMIT"]) != 0 or int(os.environ["START_AT"]) != 0:
-              print("Partial run: artifact will be saved, repository catalog will not be overwritten.")
+          if int(os.environ["GAME_LIMIT"]) == 0 or int(os.environ["START_AT"]) != 0:
+              print("Top-popular test run: artifact and test catalog will be published.")
               sys.exit(0)
           if processed != expected:
               raise SystemExit(f"Incomplete catalog: processed {processed}/{expected}")
@@ -112,7 +104,7 @@ jobs:
           PY
 
       - name: Publish all catalog outputs to the repository
-        if: success() && (github.event_name == 'push' || github.event_name == 'schedule' || (inputs.limit == 0 && inputs.start == 0))
+        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           set -euo pipefail
           BASE="catalog/ps4-games"
@@ -137,7 +129,7 @@ jobs:
           git push origin HEAD:feat/download-reliability-throughput
 
       - name: Auto-save partial progress to the repository
-        if: always() && (cancelled() || failure() || (github.event_name == 'workflow_dispatch' && (inputs.limit != 0 || inputs.start != 0)))
+        if: always() && (cancelled() || failure())
         env:
           GH_RUN_ID: ${{ github.run_id }}
         run: |
@@ -197,6 +189,7 @@ jobs:
                   f"- Source links retained: {len(links)}",
                   f"- Resolved candidates: {len(resolved)}",
                   f"- Confirmed direct file responses: {direct}",
+                  f"- Game cover images found: {sum(1 for x in links if x.get('cover_url'))}",
                   f"- Page errors: {len(d.get('errors', []))}",
                   f"- Mirror-resolution failures: {len(d.get('resolution_errors', []))}",
                   "- Priority: Mocha → Filecrypt → VikingFile → 1fichier → OneFile → remaining hosts",
