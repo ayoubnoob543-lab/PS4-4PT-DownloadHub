@@ -4,7 +4,7 @@
 #include "elf64.h"
 #include "elf_common.h"
 
-#include "../../../../../../../../opt/OpenOrbis-PS4-Toolchain/include/stdint.h"
+#include <stdint.h>
 
 // Swapped
 #define SELF_MAGIC 0x1D3D154F
