@@ -132,9 +132,11 @@ void PKGInfo::loadData(uint8_t * data, uint64_t data_size){
 
             sfoParam = (char*)sfoFile->getEntry("SYSTEM_VER");
             if(sfoParam!= nullptr) {
-                char sysverchar[4];
-                snprintf(&sysverchar[0],4,"%0.2X%0.2X",sfoParam[3],sfoParam[2]);
-                SYSTEM_VERSION = std::stod(std::string(&sysverchar[0]))/10.;
+                char sysverchar[5] = {};
+                snprintf(sysverchar, sizeof(sysverchar), "%02X%02X",
+                         static_cast<unsigned char>(sfoParam[3]),
+                         static_cast<unsigned char>(sfoParam[2]));
+                SYSTEM_VERSION = std::stod(std::string(sysverchar)) / 10.;
             }
 
             free(sfo);
