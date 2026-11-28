@@ -17,6 +17,7 @@
 bool mainView::updatingView;
 int mainView::updateView() {
     mainScene->FrameBufferClear();
+    mainScene->DrawRectangle(0, 0, frameWidth, frameHeight, bgColor);
 
     updatingView = true;
     controllerManager->getCurrentSubView()->updateView();
@@ -41,7 +42,7 @@ mainView::mainView() : subViews() {
 }
 void mainView::initMainView(bool isFirstRun)  {
 
-    bgColor = {255,255,255};
+    bgColor = {13, 18, 30};
     // No buffering
     setvbuf(stdout, NULL, _IONBF, 0);
 
