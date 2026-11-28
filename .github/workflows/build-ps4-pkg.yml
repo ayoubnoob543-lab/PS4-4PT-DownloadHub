@@ -31,11 +31,12 @@ jobs:
       - name: Install host build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 lld-18 cmake ninja-build git make curl tar unzip
+          sudo apt-get install -y clang-18 lld-18 llvm-18 cmake ninja-build git make curl tar unzip
           echo "$(dirname "$(command -v clang-18)")" >> "$GITHUB_PATH"
           sudo ln -sf "$(command -v clang-18)" /usr/local/bin/clang
           sudo ln -sf "$(command -v clang++-18)" /usr/local/bin/clang++
           sudo ln -sf "$(command -v ld.lld-18)" /usr/local/bin/ld.lld
+          sudo ln -sf "$(command -v llvm-ar-18)" /usr/local/bin/llvm-ar
 
       - name: Install .NET runtime for PKG tools
         uses: actions/setup-dotnet@v4
