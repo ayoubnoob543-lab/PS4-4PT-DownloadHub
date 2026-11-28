@@ -92,6 +92,7 @@ package: $(CONTENT_ID).pkg
 deploy: package
 	@test -n "$(DEPLOY_SCP_TARGET)" || (echo "Set DEPLOY_SCP_TARGET=user@host:/path/file.pkg"; exit 1)
 	@test -n "$(DEPLOY_INSTALL_URL)" || (echo "Set DEPLOY_INSTALL_URL=http://host:port/api/install"; exit 1)
+	@test -n "$(DEPLOY_PACKAGE_URL)" || (echo "Set DEPLOY_PACKAGE_URL=https://host/path/package.pkg"; exit 1)
 	scp $(CONTENT_ID).pkg "$(DEPLOY_SCP_TARGET)"
 	curl --fail --show-error --silent "$(DEPLOY_INSTALL_URL)" --data '{"type":"direct","packages":["$(DEPLOY_PACKAGE_URL)"]}'
 $(CONTENT_ID).pkg: pkg.gp4
