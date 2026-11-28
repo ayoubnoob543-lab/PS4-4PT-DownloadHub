@@ -34,6 +34,14 @@ jobs:
           sudo ln -sf "$(command -v ld.lld-18)" /usr/local/bin/ld.lld
           sudo ln -sf "$(command -v llvm-ar-18)" /usr/local/bin/llvm-ar
 
+      - name: Install legacy OpenSSL runtime required by PkgTool.Core
+        run: |
+          set -euo pipefail
+          echo "deb [arch=amd64] https://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list
+          sudo apt-get update
+          sudo apt-get install -y libssl1.1
+          ldconfig -p | grep -F 'libssl.so.1.1'
+
       - name: Install .NET runtime for PKG tools
         uses: actions/setup-dotnet@v4
         with:
