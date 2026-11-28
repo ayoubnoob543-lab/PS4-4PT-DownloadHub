@@ -13,6 +13,7 @@
 #include <string>
 #include <locale>
 #include <codecvt>
+#include <algorithm>
 
 
 keyboardInput::keyboardInput(Scene2D * mainScene, FT_Face font, int x, int y, int width, int height, const char * keyboardTitle, const char * placeHolderText, OrbisImeType keyboardType, OrbisButtonLabel buttonLabel) {
@@ -49,10 +50,13 @@ keyboardInput::keyboardInput(Scene2D * mainScene, FT_Face font, int x, int y, in
 
     std::string title = keyboardTitle;
     text = placeHolderText;
-    // UTF8 -> UTF16
-    title_u16 = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(title.data());
-    std::u16string initial_text_u16 = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(text.data());
-    memcpy(&buffer[0],initial_text_u16.c_str(),sizeof(char16_t) * initial_text_u16.size());
+    // OpenOrbis IME uses wchar_t buffers; convert the UTF-8 UI strings once.
+    title_wide = std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t>{}.from_bytes(title);
+    std::wstring initial_text_wide =
+        std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t>{}.from_bytes(text);
+    const size_t initial_length = std::min(initial_text_wide.size(),
+                                           static_cast<size_t>(KEYBOARD_MAX_INPUT_LENGTH - 1));
+    std::copy_n(initial_text_wide.begin(), initial_length, buffer);
 
     param.type = ORBIS_TYPE_BASIC_LATIN;
 
@@ -62,7 +66,7 @@ keyboardInput::keyboardInput(Scene2D * mainScene, FT_Face font, int x, int y, in
     param.verticalAlignment = ORBIS_V_CENTER;
     param.type = keyboardType;
 
-    param.title = (const uint16_t *)title_u16.c_str();
+    param.title = title_wide.c_str();
     param.maxTextLength = KEYBOARD_MAX_INPUT_LENGTH;
     param.inputTextBuffer = buffer;
     param.enterLabel = buttonLabel;
@@ -78,8 +82,8 @@ void keyboardInput::updateView() {
         sceImeDialogGetResult(&result);
         if (status != ORBIS_DIALOG_STATUS_RUNNING){
             if (result.endstatus == ORBIS_DIALOG_OK) {
-                std::u16string buffer_u16 = (char16_t *) buffer;
-                text = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.to_bytes(buffer_u16.data());
+                std::wstring buffer_wide(buffer);
+                text = std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t>{}.to_bytes(buffer_wide);
                 entered = true;
             }
             disableKeyboard();
@@ -103,9 +107,10 @@ void keyboardInput::enableKeyboard() {
 void keyboardInput::disableKeyboard() {
     sceImeDialogTerm();
     status = ORBIS_DIALOG_STATUS_NONE;
-    std::u16string oldText = std::wstring_convert<std::codecvt_utf8_utf16<char16_t>, char16_t>{}.from_bytes(text.data());
-    memset(&buffer[0],0,sizeof(buffer));
-    memcpy(&buffer[0],oldText.c_str(),sizeof(char16_t)*oldText.size());
+    std::wstring oldText = std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t>{}.from_bytes(text);
+    std::fill(buffer, buffer + KEYBOARD_MAX_INPUT_LENGTH, L'\\0');
+    const size_t old_length = std::min(oldText.size(), static_cast<size_t>(KEYBOARD_MAX_INPUT_LENGTH - 1));
+    std::copy_n(oldText.begin(), old_length, buffer);
 }
 bool keyboardInput::hasEntered() const {
     return entered;
