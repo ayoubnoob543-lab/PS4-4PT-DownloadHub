@@ -179,12 +179,39 @@ def host_info(host):
 
 
 def kind(label):
-    x = label.casefold()
-    if re.search(r"\b(update|patch|actualizaci[oó]n|actualizacion|parche)\b", x):
+    """Classify a visible package link using explicit update/DLC vocabulary."""
+    x = re.sub(r"[_./-]+", " ", (label or "").casefold())
+    update_patterns = (
+        r"\b(update|patch|actualizaci[oó]n|actualizacion|parche)\b",
+        r"\b(game\s+update|title\s+update|actualizaci[oó]n\s+del\s+juego)\b",
+    )
+    dlc_patterns = (
+        r"\b(dlc|add[\s-]?on|addon|expansion|expansión)\b",
+        r"\b(season\s+pass|character\s+pass|expansion\s+pass|story\s+pack|map\s+pack|content\s+pack)\b",
+        r"\b(bonus\s+content|additional\s+content|contenido\s+adicional|contenido\s+descargable|paquete\s+de\s+contenido)\b",
+    )
+    if any(re.search(pattern, x) for pattern in update_patterns):
         return "update"
-    if re.search(r"\b(dlc|add[\s-]?on|addon|expansion|expansión)\b", x):
+    if any(re.search(pattern, x) for pattern in dlc_patterns):
         return "dlc"
     return "game"
+
+
+def link_context(node, root, page_url):
+    """Build bounded context from the link, its local block and nearest section heading."""
+    label = node.get_text(" ", strip=True)
+    block = label
+    for parent in node.find_parents(["li", "tr", "p", "section", "div"]):
+        candidate = parent.get_text(" ", strip=True)
+        if candidate and len(candidate) <= 700:
+            block = candidate
+            break
+    heading = ""
+    for previous in node.find_all_previous(["h1", "h2", "h3", "h4", "h5", "h6"]):
+        heading = previous.get_text(" ", strip=True)
+        break
+    href = urljoin(page_url, (node.get("href") or node.get("data-href") or node.get("data-url") or "").strip())
+    return " ".join(part for part in (label, block, heading, urlparse(href).path) if part), block or label, heading
 
 
 def page_image(soup, page_url):
@@ -414,39 +441,54 @@ def resolve_public_link(start_url):
     return output
 
 
-def extract_game_page(game):
-    response = session().get(game["url"], timeout=TIMEOUT, allow_redirects=True)
-    response.raise_for_status()
-    soup = BeautifulSoup(read_limited(response).decode(response.encoding or "utf-8", errors="replace"), "html.parser")
-    cover_url = page_image(soup, response.url)
-    target = game["url"] if "/dll-" in urlparse(game["url"]).path else dll_url(game["url"], soup)
-    if not target:
-        raise ValueError("download_page_not_found")
-    dll_response = session().get(target, timeout=TIMEOUT, allow_redirects=True)
-    dll_response.raise_for_status()
-    dll_soup = BeautifulSoup(read_limited(dll_response).decode(dll_response.encoding or "utf-8", errors="replace"), "html.parser")
-    meta = page_metadata(dll_soup)
-    roots = dll_soup.select("article, main, .entry-content, .post-content, .td-post-content")
-    root = max(roots, key=lambda node: len(node.find_all(["a", "button"], href=True))) if roots else dll_soup.body or dll_soup
-    found, seen = [], set()
-    for node, href, source_attr in visible_targets(root, dll_response.url):
+def extract_visible_links(soup, page_url, game, cover_url, meta, seen):
+    roots = soup.select("article, main, .entry-content, .post-content, .td-post-content")
+    root = max(roots, key=lambda node: len(node.find_all(["a", "button"], href=True))) if roots else soup.body or soup
+    found = []
+    for node, href, source_attr in visible_targets(root, page_url):
         if is_ignored(href) or href in seen:
             continue
         seen.add(href)
+        context, description, heading = link_context(node, root, page_url)
         label = node.get_text(" ", strip=True)
-        parent = node.find_parent(["tr", "li", "p", "div", "section"])
-        description = (parent.get_text(" ", strip=True) if parent else label)[:500]
         priority, family = host_info(urlparse(href).hostname)
         found.append({
             "title": game["name"], "game_page": game["url"],
-            "cover_url": cover_url or page_image(dll_soup, dll_response.url),
-            "download_page": dll_response.url, "type": kind(description or label),
-            "description": description or label or "Visible external link",
+            "cover_url": cover_url, "download_page": page_url,
+            "type": kind(context), "type_context": context[:700],
+            "section_heading": heading[:180],
+            "description": description[:500] or label or "Visible external link",
             "link_label": label, "host": urlparse(href).hostname or "",
             "host_family": family, "mirror_priority": priority,
             "source_attribute": source_attr, "url": href, **meta,
             "status": "visible_page_link",
         })
+    return found
+
+
+def extract_game_page(game):
+    response = session().get(game["url"], timeout=TIMEOUT, allow_redirects=True)
+    response.raise_for_status()
+    soup = BeautifulSoup(read_limited(response).decode(response.encoding or "utf-8", errors="replace"), "html.parser")
+    cover_url = page_image(soup, response.url)
+    found, seen = [], set()
+    # The article page can contain separate Update/DLC sections. Scrape its
+    # visible links as well as the dedicated download page instead of losing
+    # those sections when following the main Download button.
+    found.extend(extract_visible_links(soup, response.url, game, cover_url, {}, seen))
+    target = game["url"] if "/dll-" in urlparse(game["url"]).path else dll_url(game["url"], soup)
+    if not target:
+        if found:
+            return found
+        raise ValueError("download_page_not_found")
+    dll_response = session().get(target, timeout=TIMEOUT, allow_redirects=True)
+    dll_response.raise_for_status()
+    dll_soup = BeautifulSoup(read_limited(dll_response).decode(dll_response.encoding or "utf-8", errors="replace"), "html.parser")
+    meta = page_metadata(dll_soup)
+    found.extend(extract_visible_links(
+        dll_soup, dll_response.url, game,
+        cover_url or page_image(dll_soup, dll_response.url), meta, seen
+    ))
     return found
 
 
@@ -460,7 +502,16 @@ def write_mocha_text(result):
             continue
         seen.add(url)
         title = item.get("title", "").strip()
-        rows.append((kind(item.get("description", "") or title), title, url))
+        category = item.get("type", "")
+        if category not in ("game", "update", "dlc"):
+            category = kind(" ".join((
+                item.get("type_context", ""),
+                item.get("section_heading", ""),
+                item.get("description", ""),
+                item.get("link_label", ""),
+                title,
+            )))
+        rows.append((category, title, url))
     if MOCHA_SUPPLEMENTAL.exists():
         for raw_line in MOCHA_SUPPLEMENTAL.read_text(encoding="utf-8").splitlines():
             parts = raw_line.split("\t", 1)
