@@ -182,7 +182,7 @@ def kind(label):
     """Classify a visible package link using explicit update/DLC vocabulary."""
     x = re.sub(r"[_./-]+", " ", (label or "").casefold())
     update_patterns = (
-        r"\b(update|patch|actualizaci[oó]n|actualizacion|parche)\b",
+        r"\b(updates?|patch(?:es)?|actualizaci[oó]n|actualizacion|parches?|parche)\b",
         r"\b(game\s+update|title\s+update|actualizaci[oó]n\s+del\s+juego)\b",
     )
     dlc_patterns = (
