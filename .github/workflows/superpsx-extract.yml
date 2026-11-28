@@ -68,8 +68,10 @@ jobs:
           set -euo pipefail
           test -f catalog/ps4-games/mocha-share-links.txt
           test -f catalog/ps4-games/mocha-catalog.tsv
+          test -f catalog/ps4-games/superpsx-visible-links.tsv
           echo "Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
           echo "Typed catalog rows: $(($(wc -l < catalog/ps4-games/mocha-catalog.tsv)-1))"
+          echo "All visible host links: $(($(wc -l < catalog/ps4-games/superpsx-visible-links.tsv)-1))"
           if grep -Ev $'^[^\t]*\thttps?://([^/]*\.)?mocha\.my/share/[^[:space:]]+$' catalog/ps4-games/mocha-share-links.txt; then
             echo "Unexpected non-Mocha entry found."
             exit 1
@@ -79,7 +81,7 @@ jobs:
         if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         run: |
           set -euo pipefail
-          FILES="catalog/ps4-games/mocha-share-links.txt catalog/ps4-games/mocha-catalog.tsv"
+          FILES="catalog/ps4-games/mocha-share-links.txt catalog/ps4-games/mocha-catalog.tsv catalog/ps4-games/superpsx-visible-links.tsv"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add $FILES
@@ -99,6 +101,7 @@ jobs:
               echo "- Unique Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
               echo "- Output: catalog/ps4-games/mocha-share-links.txt"
               echo "- Typed output: catalog/ps4-games/mocha-catalog.tsv"
+              if [ -f catalog/ps4-games/superpsx-visible-links.tsv ]; then echo "- All hosts: $(($(wc -l < catalog/ps4-games/superpsx-visible-links.tsv)-1))"; fi
             else
               echo "- No text output was generated."
             fi
@@ -112,5 +115,6 @@ jobs:
           path: |
             catalog/ps4-games/mocha-share-links.txt
             catalog/ps4-games/mocha-catalog.tsv
+            catalog/ps4-games/superpsx-visible-links.tsv
           if-no-files-found: warn
           retention-days: 30
