@@ -61,6 +61,7 @@ void homeView::langChanged() {
     keyboardInput = new class keyboardInput(mainScene, fontSmall, keyboardX, HOMEVIEW_KEYBOARD_Y*frameHeight, frameWidth * (1 - HOMEVIEW_KEYBOARD_X * 2), HOMEVIEW_KEYBOARD_HEIGHT*frameHeight,getMainLang()->PKG_DIRECT_DOWNLOAD.c_str(), "https://",ORBIS_TYPE_TYPE_URL,ORBIS_BUTTON_LABEL_GO);
 }
 void homeView::updateView() {
+    // Storefront hero panel: keep the landing screen visually distinct from the package lists.
     mainScene->DrawRectangle(56, 70, frameWidth - 112, 650, {20, 29, 47});
     mainScene->DrawRectangle(56, 70, 10, 650, {74, 170, 255});
     logo->Draw(mainScene,logoX,logoY);
