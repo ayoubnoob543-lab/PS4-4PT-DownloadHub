@@ -17,6 +17,7 @@
 bool mainView::updatingView;
 int mainView::updateView() {
     mainScene->FrameBufferClear();
+    // Keep a consistent dark storefront surface behind every tab.
     mainScene->DrawRectangle(0, 0, frameWidth, frameHeight, bgColor);
 
     updatingView = true;
