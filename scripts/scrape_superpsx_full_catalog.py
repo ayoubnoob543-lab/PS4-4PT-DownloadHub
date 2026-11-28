@@ -25,6 +25,7 @@ MIRROR_INDEX = ROOT / "catalog/ps4-games/superpsx-mirror-index.json"
 APP_REPO = ROOT / "catalog/ps4-games/superpsx-repo/repo.yml"
 MOCHA_TEXT = ROOT / "catalog/ps4-games/mocha-share-links.txt"
 MOCHA_CATALOG = ROOT / "catalog/ps4-games/mocha-catalog.tsv"
+VISIBLE_CATALOG = ROOT / "catalog/ps4-games/superpsx-visible-links.tsv"
 MOCHA_SUPPLEMENTAL = ROOT / "catalog/ps4-games/mocha-supplemental-links.tsv"
 LIST_URL = "https://raw.githubusercontent.com/tutw/SuperPSX-PS4-GameList/main/ps4_games_list.json"
 USER_AGENT = "Mozilla/5.0 (compatible; PS4CatalogResearch/2.0)"
@@ -236,7 +237,7 @@ def kind(label):
 
 
 def link_context(node, root, page_url):
-    """Collect link text plus nearby section/row labels without swallowing the whole article."""
+    """Collect the link's local section and its CUSA/version header."""
     label = node.get_text(" ", strip=True)
     block = label
     for parent in node.find_parents(["li", "tr", "p", "section", "div"]):
@@ -245,15 +246,31 @@ def link_context(node, root, page_url):
             block = candidate
             break
 
-    # Use only the nearest preceding heading/label. Accumulating all earlier
-    # headings leaks labels from previous sections (e.g. "Updates" into DLC).
     previous = node.find_previous(["h1", "h2", "h3", "h4", "h5", "h6", "strong", "b"])
     heading = previous.get_text(" ", strip=True) if previous else ""
 
+    # SuperPSX version cards expose CUSA and region in this dedicated header.
+    version_head = ""
+    for parent in node.parents:
+        if getattr(parent, "name", None) in ("section", "article", "div", "li"):
+            candidate = parent.select_one(".spsx-ver-head .spsx-ver-t")
+            if candidate:
+                version_head = candidate.get_text(" ", strip=True)
+                break
+    if not version_head:
+        candidate = node.find_previous(class_="spsx-ver-t")
+        if candidate:
+            version_head = candidate.get_text(" ", strip=True)
+
     attrs = " ".join(str(node.get(key, "")) for key in ("aria-label", "title", "data-title", "data-label"))
     href = urljoin(page_url, (node.get("href") or node.get("data-href") or node.get("data-url") or "").strip())
-    context = " ".join(part for part in (label, block, heading, attrs, urlparse(href).path) if part)
-    return context[:1200], block or label, heading
+    context = " ".join(part for part in (label, block, heading, version_head, attrs, urlparse(href).path) if part)
+    return context[:1200], block or label, heading, version_head
+
+
+def cusa_from_text(value):
+    match = re.search(r"\\b(CUSA\\d{5})\\b", value or "", re.I)
+    return match.group(1).upper() if match else None
 
 
 def page_image(soup, page_url):
@@ -281,6 +298,15 @@ def normalize_title(value):
 
 def page_metadata(soup):
     data = {"region": None, "size": None, "version": None, "firmware": None, "cusa": None}
+    for header in soup.select(".spsx-ver-head .spsx-ver-t"):
+        value = header.get_text(" ", strip=True)
+        match = re.search(r"\\b(CUSA\\d{5})\\b", value, re.I)
+        if match:
+            data["cusa"] = match.group(1).upper()
+        if "region" not in data or not data["region"]:
+            region = re.search(r"[-–]\\s*([A-Z]{2,3})\\b", value)
+            if region:
+                data["region"] = region.group(1)
     for table in soup.find_all("table"):
         for tr in table.find_all("tr"):
             cells = tr.find_all(["td", "th"])
@@ -491,39 +517,41 @@ def extract_visible_links(soup, page_url, game, cover_url, meta, seen):
     # from the whole document (not just the selected article container) and
     # preserve its href verbatim after resolving only relative URL syntax.
     # Do not request, redirect, or inspect the Mocha share page.
-    for node in soup.select('a.spsx-host[data-host="mocha"][href]'):
+    for node in soup.select('a.spsx-host[href], a[data-host][href]'):
         raw_href = (node.get("href") or "").strip()
         href = urljoin(page_url, raw_href)
-        if not raw_href or href in seen or not is_mocha_share_url(href):
+        if not raw_href or href in seen or is_ignored(href):
             continue
         seen.add(href)
-        context, description, heading = link_context(node, soup, page_url)
+        context, description, heading, version_head = link_context(node, soup, page_url)
         label = node.get_text(" ", strip=True)
         priority, family = host_info(urlparse(href).hostname)
         found.append({
             "title": game["name"], "game_page": game["url"],
             "cover_url": cover_url, "download_page": page_url,
             "type": kind(context), "type_context": context[:700],
-            "section_heading": heading[:180],
-            "description": description[:500] or label or "Visible Mocha mirror",
+            "section_heading": heading[:180], "version_header": version_head[:180],
+            "cusa": cusa_from_text(version_head or context) or meta.get("cusa"),
+            "description": description[:500] or label or "Visible host mirror",
             "link_label": label, "host": urlparse(href).hostname or "",
             "host_family": family, "mirror_priority": priority,
             "source_attribute": "href", "url": href, **meta,
             "status": "visible_page_link",
         })
 
-    for node, href, source_attr in visible_targets(root, page_url):
+    for node, href, source_attr in visible_targets(soup, page_url):
         if is_ignored(href) or href in seen:
             continue
         seen.add(href)
-        context, description, heading = link_context(node, root, page_url)
+        context, description, heading, version_head = link_context(node, soup, page_url)
         label = node.get_text(" ", strip=True)
         priority, family = host_info(urlparse(href).hostname)
         found.append({
             "title": game["name"], "game_page": game["url"],
             "cover_url": cover_url, "download_page": page_url,
             "type": kind(context), "type_context": context[:700],
-            "section_heading": heading[:180],
+            "section_heading": heading[:180], "version_header": version_head[:180],
+            "cusa": cusa_from_text(version_head or context) or meta.get("cusa"),
             "description": description[:500] or label or "Visible external link",
             "link_label": label, "host": urlparse(href).hostname or "",
             "host_family": family, "mirror_priority": priority,
@@ -553,6 +581,34 @@ def extract_game_page(game):
         cover_url or page_image(dll_soup, dll_url_final), meta, seen
     ))
     return found
+
+
+def write_visible_catalog(result):
+    """Publish every visible host link, including DLC and CUSA metadata."""
+    VISIBLE_CATALOG.parent.mkdir(parents=True, exist_ok=True)
+    rows, seen = [], set()
+    for item in result.get("links", []):
+        url = (item.get("url") or "").strip()
+        if not url or url in seen or is_ignored(url):
+            continue
+        seen.add(url)
+        category = kind(" ".join((
+            item.get("type_context", ""), item.get("section_heading", ""),
+            item.get("version_header", ""), item.get("description", ""),
+            item.get("link_label", ""), item.get("version", "") or "",
+        )))
+        rows.append((
+            category, item.get("title", "").strip(), item.get("cusa") or "",
+            item.get("region") or "", item.get("host_family") or "",
+            item.get("link_label") or "", url,
+        ))
+    rows.sort(key=lambda row: (row[1].casefold(), row[0], row[4], row[6]))
+    header = "type\\ttitle\\tcusa\\tregion\\thost\\tlabel\\turl\\n"
+    VISIBLE_CATALOG.write_text(header + "".join("\\t".join(row) + "\\n" for row in rows), encoding="utf-8")
+    counts = Counter(row[0] for row in rows)
+    hosts = Counter(row[4] for row in rows)
+    print("Visible catalog: {} links; types={}; hosts={}".format(len(rows), dict(counts), dict(hosts)), flush=True)
+    return len(rows)
 
 
 def write_mocha_text(result):
@@ -596,6 +652,7 @@ def write_outputs(result, include_derived=True):
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if result.get("selection") == "mocha_only":
         write_mocha_text(result)
+        write_visible_catalog(result)
     tmp_out = OUT.with_suffix(OUT.suffix + ".tmp")
     tmp_out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp_out.replace(OUT)
@@ -651,7 +708,8 @@ def process_game(game, resolve_delay, mocha_only=False):
         if mocha_only:
             # Mocha /share/ URLs are usable share links; preserve them verbatim.
             # Do not make extra requests to resolve them.
-            links = [link for link in links if is_mocha_share_url(link.get("url", ""))]
+            # Keep all visible hosts. The Mocha writer filters its own output;
+            # the general catalog preserves alternate hosts as fallbacks.
             return game, links, None
         cache = {}
         for link in links:
@@ -776,7 +834,8 @@ def main():
     write_outputs(result)
     if args.mocha_only:
         count = write_mocha_text(result)
-        print("DONE: {}/{} games; {} unique Mocha share links; errors={}; output={}".format(result["processed"], result["total_in_run"], count, len(result["errors"]), MOCHA_TEXT))
+        visible_count = write_visible_catalog(result)
+        print("DONE: {}/{} games; {} unique Mocha shares; {} total visible host links; errors={}".format(result["processed"], result["total_in_run"], count, visible_count, len(result["errors"])))
     else:
         counts = Counter(x["host_family"] for x in result["links"])
         print(f"DONE: {result['processed']}/{result['total_in_run']} games; {len(result['links'])} links; hosts={dict(counts)}; errors={len(result['errors'])}")
