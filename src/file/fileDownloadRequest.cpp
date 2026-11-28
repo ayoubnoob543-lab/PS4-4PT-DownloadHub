@@ -23,7 +23,8 @@ int fileDownloadRequest::skipSslCallback(int libsslId, unsigned int verifyErr, v
 }
 
 
-int fileDownloadRequest::libhttpCtxId;
+int fileDownloadRequest::libhttpCtxId = -1;
+std::mutex fileDownloadRequest::httpMutex;
 void fileDownloadRequest::setLibhttpCtxId(int libhttpCtxId) {
     fileDownloadRequest::libhttpCtxId = libhttpCtxId;
 }
@@ -55,7 +56,7 @@ fileDownloadRequest::fileDownloadRequest(const char * sourceURL, const char * de
     downloading = false;
     finished = false;
     paused = false;
-    parallelWorkers = 2; // Medium: balanced default.
+    parallelWorkers = 1; // Stability profile: one HTTP connection at a time.
 }
 
 double fileDownloadRequest::getDownloadedPercent() {
@@ -121,7 +122,11 @@ int fileDownloadRequest::downloadError(const char *message, int statusCode) {
 }
 
 int fileDownloadRequest::initDownload(download * download) {
+    // Hold the shared HTTP context for the complete request lifecycle.
+    std::unique_lock<std::mutex> httpLock(httpMutex);
     int ret = -1;
+    LOG << "HTTP download begin url=" << sourceURL << " destination=" << destinationPath
+        << " resume=" << downloadedBytes << " context=" << libhttpCtxId;
     if(!verifyURL(sourceURL.c_str(),true)){
         std::string message = "INVALID URL AT ";
         message+=sourceURL;
@@ -133,10 +138,10 @@ int fileDownloadRequest::initDownload(download * download) {
     }else if(finished) {
         ret = downloadError("ALREADY FINISHED DOWNLOADING");
         goto err;
-    }else if(libhttpCtxId == 0){
+    }else if(libhttpCtxId < 0){
         if (download != nullptr)
             download->setFailed(true);
-        ret = downloadError("ERROR: Http not initialized");
+        ret = downloadError("ERROR: Http context is invalid");
         goto err;
     }
 
@@ -152,21 +157,10 @@ int fileDownloadRequest::initDownload(download * download) {
 
         if (ret == 0) {
             downloading = true;
-            if (downloadedBytes == 0 && fileSizeBytes >= 16 * ONE_MB) {
-                // Use the selected number of independent HTTP byte-range workers for fresh large files.
-                termRequest();
-                ret = downloadParallel();
-                if (ret < 0 && !paused) {
-                    downloadedBytes = 0;
-                    termRequest();
-                    ret = initRequest();
-                    if (ret == 0)
-                        ret = downloadLoop();
-                }
-            } else {
-                // Existing partial downloads keep the safe single-stream resume path.
-                ret = downloadLoop();
-            }
+            // Keep the entire transfer on one request until real-console stability is confirmed.
+            LOG << "HTTP response ready status=" << lastHttpStatusCode
+                << " totalBytes=" << fileSizeBytes << "; using single stream";
+            ret = downloadLoop();
         }
 
         if (ret == 0)
@@ -206,6 +200,8 @@ int fileDownloadRequest::initDownload(download * download) {
 
     err:
     termRequest();
+    LOG << "HTTP download end result=" << ret << " downloaded=" << downloadedBytes
+        << " total=" << fileSizeBytes << " failed=" << failed << " finished=" << finished;
     return ret;
 }
 void fileDownloadRequest::pauseDownload() {
@@ -218,37 +214,45 @@ int fileDownloadRequest::initRequest() {
     const char * src = sourceURL.c_str();
     std::string byteRange = "bytes="+ std::to_string(downloadedBytes)+"-";
 
+    LOG << "HTTP initRequest create template context=" << libhttpCtxId << " url=" << src;
     int statusCode = sceHttpCreateTemplate(libhttpCtxId, USER_AGENT, ORBIS_HTTP_VERSION_1_1, 1);
+    LOG << "HTTP create template result=" << statusCode;
     if (statusCode < 0)
         return downloadError("Error on sceHttpCreateTemplate()", statusCode);
 
     templateID = statusCode;
 
     statusCode = sceHttpsSetSslCallback(templateID, skipSslCallback, NULL);
+    LOG << "HTTP set SSL callback template=" << templateID << " result=" << statusCode;
     if (statusCode < 0) {
         return downloadError("sceHttpsSetSslCallback() Code:", statusCode);
     }
 
     sceHttpsDisableOption(templateID, 0x01);
     statusCode = sceHttpCreateConnectionWithURL(templateID, src, HTTP_SUCCESS);
+    LOG << "HTTP create connection template=" << templateID << " result=" << statusCode;
     if (statusCode < 0)
         return downloadError("Error on sceHttpCreateConnectionWithURL()", statusCode);
 
     connectionID = statusCode;
 
     requestID = sceHttpCreateRequestWithURL(connectionID, ORBIS_METHOD_GET, src, 0);
+    LOG << "HTTP create request connection=" << connectionID << " result=" << requestID;
     if (requestID < 0)
         return downloadError("Error on sceHttpCreateRequestWithURL()", statusCode);
 
 
-    sceHttpAddRequestHeader(requestID,"Range",byteRange.c_str(),0);
+    statusCode = sceHttpAddRequestHeader(requestID,"Range",byteRange.c_str(),0);
+    LOG << "HTTP add Range header request=" << requestID << " range=" << byteRange << " result=" << statusCode;
 
     statusCode = sceHttpSendRequest(requestID, nullptr, 0);
+    LOG << "HTTP send request id=" << requestID << " result=" << statusCode;
     if (statusCode < 0) {
         return downloadError("Error on sceHttpSendRequest()", statusCode);
     }
 
     int ret = sceHttpGetStatusCode(requestID, &statusCode);
+    LOG << "HTTP get status request=" << requestID << " result=" << ret << " status=" << statusCode;
     if (ret >= 0)
         lastHttpStatusCode = statusCode;
     if (ret < 0 || (statusCode != 200 && statusCode != 206)) {
@@ -297,6 +301,11 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
         LOG << "INVALID URL " << url;
         return -2;
     }
+    // All SceHttp calls and handle cleanup share one process-wide context.
+    std::unique_lock<std::mutex> httpLock(httpMutex);
+    std::string diagnosticURL = rawURLStr.substr(0, rawURLStr.find_first_of("?#"));
+    LOG << "HTTP range begin url=" << diagnosticURL << " bytes=" << startByte << "-" << endByte
+        << " length=" << (endByte - startByte) << " context=" << libhttpCtxId;
     int ret, statusCode, tempID, connID=-69, reqID=-69;
     uint64_t sizeBytes = endByte-startByte, dldBytes = 0;
     int64_t read = 1;
@@ -304,6 +313,7 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
     std::stringstream errorStream;
 
     tempID = sceHttpCreateTemplate(libhttpCtxId, USER_AGENT, ORBIS_HTTP_VERSION_1_1, HTTP_SUCCESS);
+    LOG << "HTTP range create template result=" << tempID;
     if (tempID < 0) {
         errorStream << "StatusCode: " << std::hex << tempID << std::endl;
         LOG << "ERROR WHEN CREATING TEMPLATE"  << errorStream.str();
@@ -312,6 +322,7 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
     }
 
     ret = sceHttpsSetSslCallback(tempID, skipSslCallback, NULL);
+    LOG << "HTTP range set SSL callback template=" << tempID << " result=" << ret;
     if (ret < 0) {
         errorStream << "StatusCode: " << std::hex << ret << std::endl;
         LOG << "sceHttpsSetSslCallback() " << errorStream.str();
@@ -320,6 +331,7 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
     }
 
     connID = sceHttpCreateConnectionWithURL(tempID, url, HTTP_SUCCESS);
+    LOG << "HTTP range create connection template=" << tempID << " result=" << connID;
     if (connID < 0){
         LOG << "Failed when creating CONNECTION " << url;
         ret = -1;
@@ -327,6 +339,7 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
     }
 
     reqID = sceHttpCreateRequestWithURL(connID, ORBIS_METHOD_GET, url, 0);
+    LOG << "HTTP range create request connection=" << connID << " result=" << reqID;
     if (reqID < 0) {
         LOG << "Failed when creating request " << url;
         ret = -1;
@@ -335,8 +348,10 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
 
     // Public callers pass an exclusive end offset; HTTP Range uses an inclusive end.
     byteRange = "bytes=" + std::to_string(startByte) + "-" + std::to_string(endByte - 1);
-    sceHttpAddRequestHeader(reqID,"Range",byteRange.c_str(),0);
+    ret = sceHttpAddRequestHeader(reqID,"Range",byteRange.c_str(),0);
+    LOG << "HTTP range add header request=" << reqID << " value=" << byteRange << " result=" << ret;
     statusCode = sceHttpSendRequest(reqID, nullptr, 0);
+    LOG << "HTTP range send request id=" << reqID << " result=" << statusCode;
 
     if (statusCode < 0) {
         LOG << "URL IS " << url;
@@ -347,6 +362,7 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
     }
 
     ret = sceHttpGetStatusCode(reqID, &statusCode);
+    LOG << "HTTP range get status request=" << reqID << " result=" << ret << " status=" << statusCode;
     if (ret < 0 || (statusCode != 200 && statusCode != 206) ||
         (startByte > 0 && statusCode != 206)) {
         if(ret<0){
@@ -385,13 +401,10 @@ int fileDownloadRequest::downloadBytes(const char * rawURL, uint8_t * data, uint
     } else
         ret = 0;
     err:
-    if(reqID!=-69)
-        sceHttpDeleteRequest(reqID);
-    if(connID!=-69)
-        sceHttpDeleteConnection(connID);
-    if(tempID!=-69)
-        sceHttpDeleteTemplate(tempID);
-
+    if(reqID!=-69) { int cleanup = sceHttpDeleteRequest(reqID); LOG << "HTTP cleanup request=" << reqID << " result=" << cleanup; }
+    if(connID!=-69) { int cleanup = sceHttpDeleteConnection(connID); LOG << "HTTP cleanup connection=" << connID << " result=" << cleanup; }
+    if(tempID!=-69) { int cleanup = sceHttpDeleteTemplate(tempID); LOG << "HTTP cleanup template=" << tempID << " result=" << cleanup; }
+    LOG << "HTTP range end result=" << ret << " received=" << dldBytes << "/" << sizeBytes;
     return ret;
 }
 
@@ -502,6 +515,7 @@ int fileDownloadRequest::downloadParallel() {
 int fileDownloadRequest::parseFileSize() {
     int contentLengthType, ret;
     ret = sceHttpGetResponseContentLength(requestID, &contentLengthType, &fileSizeBytes);
+    LOG << "HTTP content length request=" << requestID << " result=" << ret << " type=" << contentLengthType << " bytes=" << fileSizeBytes;
     if (ret < 0)
         return downloadError("Error on sceHttpGetContentLength()",ret);
 
@@ -514,12 +528,16 @@ int fileDownloadRequest::downloadLoop() {
     out.open(destinationPath, std::ios::binary | std::ios::app);
     if(out.fail())
         return downloadError("File could not be opened");
+    LOG << "HTTP body read begin request=" << requestID << " path=" << destinationPath
+        << " expected=" << fileSizeBytes << " resumeAt=" << downloadedBytes;
 
     this->lastCheckpointTime = std::chrono::high_resolution_clock::now();
     lastCheckPointBytes = downloadedBytes;
     char buffer[64 * 1024];
     int64_t read = sceHttpReadData(requestID, buffer, sizeof(buffer));
+    LOG << "HTTP first body read request=" << requestID << " bytes=" << read;
     uint64_t data_offset = 0;
+    uint64_t nextLogBytes = downloadedBytes + 8 * ONE_MB;
     if (read < 0) {
         out.close();
         return downloadError("HTTP read failed before download body");
@@ -540,6 +558,10 @@ int fileDownloadRequest::downloadLoop() {
                 return downloadError("Disk write failed");
             }
             downloadedBytes += toWrite;
+            if (downloadedBytes >= nextLogBytes) {
+                LOG << "HTTP body progress bytes=" << downloadedBytes << "/" << fileSizeBytes;
+                nextLogBytes = downloadedBytes + 8 * ONE_MB;
+            }
         }
         data_offset = 0;
         read = sceHttpReadData(requestID, buffer, sizeof(buffer));
@@ -559,6 +581,8 @@ int fileDownloadRequest::downloadLoop() {
         downloading = false;
         finished = true;
     }
+    LOG << "HTTP body read end downloaded=" << downloadedBytes << "/" << fileSizeBytes
+        << " paused=" << paused << " finished=" << finished;
 
     return 0;
 }
