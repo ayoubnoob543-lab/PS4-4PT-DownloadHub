@@ -218,7 +218,12 @@ def link_context(node, root, page_url):
             break
         siblings = list(current.previous_siblings)[-4:]
         for sibling in siblings:
-            value = sibling.get_text(" ", strip=True) if hasattr(sibling, "get_text") else str(sibling).strip()
+            # Only carry explicit heading/label siblings upward. Including an
+            # entire previous content block leaks its "Updates" label into
+            # the next DLC section and misclassifies that section.
+            if getattr(sibling, "name", None) not in {"h1", "h2", "h3", "h4", "h5", "h6", "strong", "b"}:
+                continue
+            value = sibling.get_text(" ", strip=True)
             if value:
                 nearby.append(value[:180])
         current = parent
