@@ -45,10 +45,17 @@ jobs:
       - name: Install pinned OpenOrbis toolchain
         run: |
           set -euo pipefail
-          export OO_PS4_TOOLCHAIN="$RUNNER_TEMP/OpenOrbis-PS4-Toolchain"
-          mkdir -p "$OO_PS4_TOOLCHAIN"
+          mkdir -p "$RUNNER_TEMP/oosdk-extract"
           curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o "$RUNNER_TEMP/oosdk.tar.gz"
-          tar -xzf "$RUNNER_TEMP/oosdk.tar.gz" -C "$OO_PS4_TOOLCHAIN"
+          tar -xzf "$RUNNER_TEMP/oosdk.tar.gz" -C "$RUNNER_TEMP/oosdk-extract"
+          TOOL_BIN=$(find "$RUNNER_TEMP/oosdk-extract" -type f -path '*/bin/linux/create-gp4' -print -quit)
+          if [ -z "$TOOL_BIN" ]; then
+            echo "Could not locate OpenOrbis bin/linux/create-gp4 in release archive."
+            find "$RUNNER_TEMP/oosdk-extract" -maxdepth 5 -type f | head -80
+            exit 1
+          fi
+          OO_PS4_TOOLCHAIN="${TOOL_BIN%/bin/linux/create-gp4}"
+          echo "Resolved OpenOrbis toolchain at: $OO_PS4_TOOLCHAIN"
           echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN" >> "$GITHUB_ENV"
           echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
