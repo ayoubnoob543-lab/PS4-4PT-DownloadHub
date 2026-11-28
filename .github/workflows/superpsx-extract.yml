@@ -8,6 +8,7 @@ on:
       - feat/download-reliability-throughput
     paths:
       - "scripts/scrape_superpsx_full_catalog.py"
+      - "catalog/ps4-games/mocha-supplemental-links.tsv"
       - ".github/workflows/superpsx-extract.yml"
   schedule:
     - cron: "15 3 * * *"
