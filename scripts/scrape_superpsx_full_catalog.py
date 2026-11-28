@@ -269,7 +269,7 @@ def link_context(node, root, page_url):
 
 
 def cusa_from_text(value):
-    match = re.search(r"\\b(CUSA\\d{5})\\b", value or "", re.I)
+    match = re.search(r"\b(CUSA\\d{5})\\b", value or "", re.I)
     return match.group(1).upper() if match else None
 
 
@@ -304,7 +304,7 @@ def page_metadata(soup):
         if match:
             data["cusa"] = match.group(1).upper()
         if "region" not in data or not data["region"]:
-            region = re.search(r"[-–]\\s*([A-Z]{2,3})\\b", value)
+            region = re.search(r"[-–]\s*([A-Z]{2,3})\\b", value)
             if region:
                 data["region"] = region.group(1)
     for table in soup.find_all("table"):
