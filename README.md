@@ -6,7 +6,7 @@
 
 - Native C++ PS4 application; this is not a web app.
 - The game catalogue is maintained under `catalog/ps4-games/`.
-- The historical Mocha export contained **2,231 unique share URLs across 928 titles** (2,203 rows classified as games and 28 as updates). A Mocha share URL is a web share page, not necessarily a direct `.pkg` URL; it must not be treated as an installable package until the actual authorized package file is resolved and validated.
+- The historical Mocha export contained **2,231 unique share URLs across 928 titles** (2,203 rows classified as games and 28 as updates). A Mocha share URL is a web share page, not necessarily a direct `.pkg` URL; it must not be treated as an installable package until the actual authorized package file is resolved and validated. Mocha's published Terms and Fair Use Policy also prohibit using share/permanent links or API download URLs at scale as a public hosting layer or unofficial CDN; therefore this app must use a hosting arrangement that Mocha explicitly permits, or your own authorized direct-download infrastructure.
 - The extractor workflow is being hardened so a partial scrape cannot overwrite a complete catalogue.
 
 Only publish packages and mirrors for which you hold the necessary distribution rights. Keep provenance and authorization records for each package source.
