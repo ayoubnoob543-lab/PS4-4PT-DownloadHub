@@ -99,7 +99,11 @@ $(CONTENT_ID).pkg: pkg.gp4
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core pkg_build $< .
 
 pkg.gp4: eboot.bin sce_sys/about/right.sprx sce_sys/param.sfo sce_sys/icon0.png $(LIBMODULES) $(ASSETS)
-	$(TOOLCHAIN)/bin/$(CDIR)/create-gp4 -out $@ -content-id $(CONTENT_ID) -files "$^"
+	rm -rf $(INTDIR)/pkgroot
+	mkdir -p $(INTDIR)/pkgroot
+	cp eboot.bin $(INTDIR)/pkgroot/
+	cp -r sce_sys sce_module assets $(INTDIR)/pkgroot/
+	$(TOOLCHAIN)/bin/$(CDIR)/create-gp4 -out $@ -content-id $(CONTENT_ID) -path $(INTDIR)/pkgroot
 sce_sys/param.sfo: Makefile
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_new $@
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core sfo_setentry $@ APP_TYPE --type Integer --maxsize 4 --value 0
