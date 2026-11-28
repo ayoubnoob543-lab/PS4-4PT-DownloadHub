@@ -1,6 +1,6 @@
-name: Extract full SuperPSX catalog
+name: Extract Mocha share links
 
-run-name: SuperPSX full mirror refresh · limit ${{ inputs.limit || '0' }} · start ${{ inputs.start || '0' }}
+run-name: Mocha-only catalog · all games
 
 on:
   push:
@@ -12,40 +12,19 @@ on:
   schedule:
     - cron: "15 3 * * *"
   workflow_dispatch:
-    inputs:
-      limit:
-        description: "Popular games to test (100 = top popular; 0 = all)"
-        type: number
-        required: true
-        default: 100
-      start:
-        description: "Resume offset (0 = full catalog; partial runs update latest-partial too)"
-        type: number
-        required: true
-        default: 0
-      delay:
-        description: "Per-worker delay between game pages in seconds"
-        type: number
-        required: true
-        default: 0.0
-      resolve_delay:
-        description: "Delay between mirror resolution requests in seconds"
-        type: number
-        required: true
-        default: 0.0
 
 permissions:
   actions: read
   contents: write
 
 concurrency:
-  group: superpsx-full-catalog
+  group: superpsx-mocha-only
   cancel-in-progress: false
 
 jobs:
   extract:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 180
     steps:
       - name: Checkout extractor branch
         uses: actions/checkout@v4
@@ -64,150 +43,60 @@ jobs:
       - name: Validate scraper syntax
         run: python -m py_compile scripts/scrape_superpsx_full_catalog.py
 
-      - name: Extract all pages and resolve public mirror hops
-        env:
-          GAME_LIMIT: ${{ inputs.limit || '100' }}
-          START_AT: ${{ inputs.start || '0' }}
-          REQUEST_DELAY: ${{ inputs.delay || '0.15' }}
-          RESOLVE_DELAY: ${{ inputs.resolve_delay || '0.05' }}
-          WORKERS: '32'
+      - name: Extract Mocha share links from every game
         run: |
           set -euo pipefail
           python scripts/scrape_superpsx_full_catalog.py \
-            --limit "$GAME_LIMIT" \
-            --top-popular \
-            --start "$START_AT" \
-            --delay "$REQUEST_DELAY" \
-            --resolve-delay "$RESOLVE_DELAY" \
-            --workers "$WORKERS" \
-            --checkpoint-every 20 \
-            
+            --limit 0 \
+            --mocha-only \
+            --delay 0 \
+            --resolve-delay 0 \
+            --workers 32 \
+            --checkpoint-every 20
 
-      - name: Check that the run is complete before publishing
-        if: success()
-        env:
-          GAME_LIMIT: ${{ inputs.limit || '0' }}
-          START_AT: ${{ inputs.start || '0' }}
-        run: |
-          python - <<'PY'
-          import json, os, pathlib, sys
-          path = pathlib.Path("catalog/ps4-games/superpsx-full-catalog-links.json")
-          data = json.loads(path.read_text(encoding="utf-8"))
-          expected = data.get("total_in_run", -1)
-          processed = data.get("processed", -2)
-          if int(os.environ["GAME_LIMIT"]) == 0 or int(os.environ["START_AT"]) != 0:
-              print("Top-popular test run: artifact and test catalog will be published.")
-              sys.exit(0)
-          if processed != expected:
-              raise SystemExit(f"Incomplete catalog: processed {processed}/{expected}")
-          print(f"Full run verified: {processed}/{expected} entries.")
-          PY
-
-      - name: Publish all catalog outputs to the repository
-        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      - name: Verify text output
         run: |
           set -euo pipefail
-          BASE="catalog/ps4-games"
-          test -s "$BASE/superpsx-full-catalog-links.json"
-          test -s "$BASE/superpsx-mirror-index.json"
-          test -s "$BASE/superpsx-repo/repo.yml"
-          gzip -9 -c "$BASE/superpsx-full-catalog-links.json" > "$BASE/superpsx-full-catalog-links.json.gz"
-          gzip -9 -c "$BASE/superpsx-mirror-index.json" > "$BASE/superpsx-mirror-index.json.gz"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add \
-            "$BASE/superpsx-full-catalog-links.json" \
-            "$BASE/superpsx-full-catalog-links.json.gz" \
-            "$BASE/superpsx-mirror-index.json" \
-            "$BASE/superpsx-mirror-index.json.gz" \
-            "$BASE/superpsx-repo/repo.yml"
-          if git diff --cached --quiet; then
-            echo "Published catalog is unchanged."
-            exit 0
+          test -f catalog/ps4-games/mocha-share-links.txt
+          echo "Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
+          if grep -Ev $'^[^\t]*\thttps?://([^/]*\.)?mocha\.my/share/[^[:space:]]+$' catalog/ps4-games/mocha-share-links.txt; then
+            echo "Unexpected non-Mocha entry found."
+            exit 1
           fi
-          git commit -m "data: publish complete SuperPSX mirror catalog"
-          git push origin HEAD:feat/download-reliability-throughput
 
-      - name: Auto-save partial progress to the repository
-        if: always() && (cancelled() || failure())
-        env:
-          GH_RUN_ID: ${{ github.run_id }}
+      - name: Publish only the text file
+        if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         run: |
           set -euo pipefail
-          BASE="catalog/ps4-games"
-          FULL="$BASE/superpsx-full-catalog-links.json"
-          if [ -s "$FULL" ]; then python scripts/scrape_superpsx_full_catalog.py --rebuild-only; fi
-          INDEX="$BASE/superpsx-mirror-index.json"
-          FEED="$BASE/superpsx-repo/repo.yml"
-          if [ ! -s "$FULL" ] || [ ! -s "$INDEX" ] || [ ! -s "$FEED" ]; then
-            echo "No complete checkpoint set exists yet; keeping the Actions artifact only."
-            exit 0
-          fi
-          python - <<'PY'
-          import json, pathlib
-          p = pathlib.Path("catalog/ps4-games/superpsx-full-catalog-links.json")
-          d = json.loads(p.read_text(encoding="utf-8"))
-          if int(d.get("processed", 0)) < 1:
-              raise SystemExit("Checkpoint contains no processed games; not publishing.")
-          print(f"Saving checkpoint: {d.get('processed')}/{d.get('total_in_run')} games, {len(d.get('links', []))} links.")
-          PY
-          SNAP="$BASE/latest-partial"
-          mkdir -p "$SNAP"
-          gzip -9 -c "$FULL" > "$SNAP/superpsx-full-catalog-links.json.gz"
-          gzip -9 -c "$INDEX" > "$SNAP/superpsx-mirror-index.json.gz"
-          cp "$FEED" "$SNAP/repo.yml"
-          printf '%s\n' "$GH_RUN_ID" > "$SNAP/source-run-id.txt"
+          FILE="catalog/ps4-games/mocha-share-links.txt"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$SNAP"
+          git add "$FILE"
           if git diff --cached --quiet; then
-            echo "Latest partial checkpoint is unchanged."
+            echo "Mocha text list is unchanged."
             exit 0
           fi
-          git commit -m "data: autosave partial SuperPSX extraction"
+          git commit -m "data: publish Mocha share links only"
           git push origin HEAD:feat/download-reliability-throughput
 
       - name: Write extraction summary
         if: always()
         run: |
-          python - <<'PY'
-          import json, pathlib, os
-          from collections import Counter
-          p = pathlib.Path("catalog/ps4-games/superpsx-full-catalog-links.json")
-          out = pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"])
-          if not p.exists():
-              out.write_text("## SuperPSX extraction\nNo JSON output was produced. Check the extraction logs.\n")
-          else:
-              d = json.loads(p.read_text(encoding="utf-8"))
-              links = d.get("links", [])
-              resolved = [hop for link in links for hop in link.get("resolution", [])]
-              hosts = Counter(x.get("host_family", x.get("host", "unknown")) for x in links)
-              direct = sum(1 for x in resolved if x.get("is_direct_file"))
-              lines = [
-                  "## SuperPSX full mirror extraction",
-                  f"- Games processed: {d.get('processed', 0)} / {d.get('total_in_run', 0)}",
-                  f"- Source links retained: {len(links)}",
-                  f"- Resolved candidates: {len(resolved)}",
-                  f"- Confirmed direct file responses: {direct}",
-                  f"- Game cover images found: {sum(1 for x in links if x.get('cover_url'))}",
-                  f"- Page errors: {len(d.get('errors', []))}",
-                  f"- Mirror-resolution failures: {len(d.get('resolution_errors', []))}",
-                  "- Priority: Mocha → Filecrypt → VikingFile → 1fichier → OneFile → remaining hosts",
-                  "- Host totals: " + ", ".join(f"{k}: {v}" for k, v in hosts.most_common(20)),
-                  "- Direct PKG feed: catalog/ps4-games/superpsx-repo/repo.yml (only when a direct .pkg response is confirmed)",
-                  "- CAPTCHA/login/anti-bot/JavaScript challenges are reported, not bypassed.",
-              ]
-              out.write_text("\n".join(lines) + "\n")
-          PY
+          {
+            echo "## Mocha-only extraction"
+            if [ -f catalog/ps4-games/mocha-share-links.txt ]; then
+              echo "- Unique Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
+              echo "- Output: catalog/ps4-games/mocha-share-links.txt"
+            else
+              echo "- No text output was generated."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload full and partial outputs as artifacts
+      - name: Upload Mocha text output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: superpsx-full-mirror-catalog
-          path: |
-            catalog/ps4-games/superpsx-full-catalog-links.json
-            catalog/ps4-games/superpsx-mirror-index.json
-            catalog/ps4-games/superpsx-repo/repo.yml
+          name: mocha-share-links
+          path: catalog/ps4-games/mocha-share-links.txt
           if-no-files-found: warn
           retention-days: 30
