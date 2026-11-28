@@ -30,9 +30,9 @@ repositoryView::repositoryView(Scene2D * mainScene, FT_Face fontLarge, FT_Face f
     rectangleBaseHeight = ((frameHeight-frameHeight*TABVIEWSIZE-viewHeight)/reposPerPage);
     rectangleDivisorHeight = (rectangleBaseHeight*RECTANGLEDIVISORHEIGHT);
 
-    bgColor = {255,255,255};
-    selectedColor = {0,0,0};
-    textColor = {180, 180, 180};
+    bgColor = {13, 18, 30};
+    selectedColor = {74, 170, 255};
+    textColor = {205, 215, 230};
 
     this->isOnKeyboard = false;
     this->fontLarge = fontLarge;
