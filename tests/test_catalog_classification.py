@@ -20,6 +20,18 @@ class CatalogClassificationTests(unittest.TestCase):
         self.assertEqual(kind("EA Sports FC 27 v1.07"), "game")
         self.assertEqual(kind("God of War CUSA07410"), "game")
 
+    def test_nearby_sibling_label_is_used_as_context(self):
+        soup = BeautifulSoup(
+            "<main><div><strong>Game Updates</strong><p><a href='/mirror'>Mocha</a></p></div>"
+            "<div><strong>Additional DLC</strong><p><a href='/dlc'>Mocha</a></p></div></main>",
+            "html.parser",
+        )
+        links = soup.find_all("a")
+        update_context, _, _ = link_context(links[0], soup.main, "https://example.test/game/")
+        dlc_context, _, _ = link_context(links[1], soup.main, "https://example.test/game/")
+        self.assertEqual(kind(update_context), "update")
+        self.assertEqual(kind(dlc_context), "dlc")
+
     def test_section_heading_is_used_as_context(self):
         soup = BeautifulSoup(
             "<main><h2>Updates</h2><p><a href='/files/update-1.10'>Mocha mirror</a></p>"
