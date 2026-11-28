@@ -459,7 +459,7 @@ def write_mocha_text(result):
         seen.add(url)
         rows.append((item.get("title", ""), url))
     rows.sort(key=lambda pair: (pair[0].casefold(), pair[1]))
-    MOCHA_TEXT.write_text("".join("{}\\t{}\\n".format(title, url) for title, url in rows), encoding="utf-8")
+    MOCHA_TEXT.write_text("".join("{}\t{}\n".format(title, url) for title, url in rows), encoding="utf-8")
     return len(rows)
 
 
