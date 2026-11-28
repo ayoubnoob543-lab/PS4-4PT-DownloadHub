@@ -8,7 +8,9 @@ CAPTCHAs, logs in, defeats anti-bot controls, or downloads package payloads.
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+import os
 import re
+import threading
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -168,6 +170,42 @@ def session():
     s.headers.update({"User-Agent": USER_AGENT})
     s.max_redirects = 10
     return s
+
+
+# One persistent headless Chromium instance per worker thread. This reads the
+# rendered DOM after page JavaScript has populated it, like browser Inspect.
+_browser_local = threading.local()
+
+
+def fetch_rendered_page(url):
+    if os.getenv("SUPERPSX_BROWSER") != "1":
+        response = session().get(url, timeout=TIMEOUT, allow_redirects=True)
+        response.raise_for_status()
+        return response.text, response.url
+
+    from playwright.sync_api import sync_playwright
+    state = getattr(_browser_local, "state", None)
+    if state is None:
+        playwright = sync_playwright().start()
+        browser = playwright.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=USER_AGENT,
+            viewport={"width": 1365, "height": 900},
+        )
+        page = context.new_page()
+        page.set_default_navigation_timeout(30000)
+        _browser_local.state = (playwright, browser, context, page)
+    _, _, _, page = _browser_local.state
+    response = page.goto(url, wait_until="domcontentloaded")
+    if response is not None and response.status >= 400:
+        raise requests.HTTPError("HTTP {}".format(response.status), request=None, response=None)
+    # Allow client-side widgets and lazy-rendered mirror blocks to populate.
+    try:
+        page.wait_for_load_state("networkidle", timeout=2500)
+    except Exception:
+        pass
+    page.wait_for_timeout(500)
+    return page.content(), page.url
 
 
 def host_info(host):
@@ -496,27 +534,23 @@ def extract_visible_links(soup, page_url, game, cover_url, meta, seen):
 
 
 def extract_game_page(game):
-    response = session().get(game["url"], timeout=TIMEOUT, allow_redirects=True)
-    response.raise_for_status()
-    soup = BeautifulSoup(read_limited(response).decode(response.encoding or "utf-8", errors="replace"), "html.parser")
-    cover_url = page_image(soup, response.url)
+    article_html, article_url = fetch_rendered_page(game["url"])
+    soup = BeautifulSoup(article_html, "html.parser")
+    cover_url = page_image(soup, article_url)
     found, seen = [], set()
-    # The article page can contain separate Update/DLC sections. Scrape its
-    # visible links as well as the dedicated download page instead of losing
-    # those sections when following the main Download button.
-    found.extend(extract_visible_links(soup, response.url, game, cover_url, {}, seen))
+    # Inspect the fully rendered article DOM, including anchors inserted by JS.
+    found.extend(extract_visible_links(soup, article_url, game, cover_url, {}, seen))
     target = game["url"] if "/dll-" in urlparse(game["url"]).path else dll_url(game["url"], soup)
     if not target:
         if found:
             return found
         raise ValueError("download_page_not_found")
-    dll_response = session().get(target, timeout=TIMEOUT, allow_redirects=True)
-    dll_response.raise_for_status()
-    dll_soup = BeautifulSoup(read_limited(dll_response).decode(dll_response.encoding or "utf-8", errors="replace"), "html.parser")
+    dll_html, dll_url_final = fetch_rendered_page(target)
+    dll_soup = BeautifulSoup(dll_html, "html.parser")
     meta = page_metadata(dll_soup)
     found.extend(extract_visible_links(
-        dll_soup, dll_response.url, game,
-        cover_url or page_image(dll_soup, dll_response.url), meta, seen
+        dll_soup, dll_url_final, game,
+        cover_url or page_image(dll_soup, dll_url_final), meta, seen
     ))
     return found
 
