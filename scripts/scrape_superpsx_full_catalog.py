@@ -269,7 +269,7 @@ def link_context(node, root, page_url):
 
 
 def cusa_from_text(value):
-    match = re.search(r"\b(CUSA\\d{5})\\b", value or "", re.I)
+    match = re.search(r"\b(CUSA\d{5})\b", value or "", re.I)
     return match.group(1).upper() if match else None
 
 
