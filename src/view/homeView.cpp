@@ -22,8 +22,8 @@
 homeView::homeView(Scene2D * mainScene, FT_Face fontLarge, FT_Face fontMedium, FT_Face fontSmall, int frameWidth, int frameHeight) : frameWidth(frameWidth),frameHeight(frameHeight){
     this->mainScene = mainScene;
 
-    bgColor = {255,255,255};
-    textColor = {0, 0, 0};
+    bgColor = {13, 18, 30};
+    textColor = {235, 240, 248};
 
     this->fontLarge = fontLarge;
     this->fontMedium = fontMedium;
