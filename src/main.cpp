@@ -72,7 +72,7 @@ void unloadModules();
 void closeLogger();
 
 int main() {
-    SignalInit();
+    // Avoid installing handlers for every signal on Orbis; this can destabilize startup.
     atexit(&exitApp);
     at_quick_exit(&exitApp);
     mainView = new class mainView();
@@ -213,25 +213,39 @@ int checkForUpdate(){
 }
 
 int loadModules() {
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE)<0)
+    // Core services must be loaded before initializing their APIs.
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE) != 0)
         return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL)<0)
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_USER_SERVICE) != 0)
         return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_BGFT)<0)
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG) != 0)
         return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_USER_SERVICE)<0)
+    if(sceCommonDialogInitialize() < 0)
         return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NETCTL)<0)
+
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL) != 0)
         return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET)<0)
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_BGFT) != 0)
         return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_HTTP)<0)
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NETCTL) != 0)
         return -1;
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET) != 0)
+        return -1;
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_HTTP) != 0)
+        return -1;
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SSL) != 0)
+        return -1;
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT) != 0)
+        return -1;
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_AUDIOOUT) != 0)
+        return -1;
+    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD) != 0)
+        return -1;
+
+    // Dialog modules are loaded after CommonDialog has been initialized.
     if(sceSysmoduleLoadModule(ORBIS_SYSMODULE_MESSAGE_DIALOG) < 0)
         return -1;
     if(sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG) < 0)
-        return -1;
-    if(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SSL))
         return -1;
     return 0;
 }
@@ -245,8 +259,8 @@ int startProcesses() {
     ret = networkInit();
     if(ret!=0)
         return ret;
-    sceCommonDialogInitialize();
-    sceMsgDialogInitialize();
+    if(sceMsgDialogInitialize() < 0)
+        return -1;
     return 0;
 }
 
@@ -437,6 +451,10 @@ void networkShutDown() {
 void unloadModules() {
     sceSysmoduleUnloadModule(ORBIS_SYSMODULE_MESSAGE_DIALOG);
     sceSysmoduleUnloadModule(ORBIS_SYSMODULE_IME_DIALOG);
+    sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_PAD);
+    sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_AUDIOOUT);
+    sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_VIDEO_OUT);
+    sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_COMMON_DIALOG);
     sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
     sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_APP_INST_UTIL);
     sceSysmoduleUnloadModuleInternal(ORBIS_SYSMODULE_INTERNAL_BGFT);
