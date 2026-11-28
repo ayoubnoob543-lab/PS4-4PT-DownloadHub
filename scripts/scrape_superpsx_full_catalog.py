@@ -22,6 +22,7 @@ OUT = ROOT / "catalog/ps4-games/superpsx-full-catalog-links.json"
 MIRROR_INDEX = ROOT / "catalog/ps4-games/superpsx-mirror-index.json"
 APP_REPO = ROOT / "catalog/ps4-games/superpsx-repo/repo.yml"
 MOCHA_TEXT = ROOT / "catalog/ps4-games/mocha-share-links.txt"
+MOCHA_SUPPLEMENTAL = ROOT / "catalog/ps4-games/mocha-supplemental-links.tsv"
 LIST_URL = "https://raw.githubusercontent.com/tutw/SuperPSX-PS4-GameList/main/ps4_games_list.json"
 USER_AGENT = "Mozilla/5.0 (compatible; PS4CatalogResearch/2.0)"
 TIMEOUT = (8, 18)
@@ -458,6 +459,17 @@ def write_mocha_text(result):
             continue
         seen.add(url)
         rows.append((item.get("title", ""), url))
+    # Merge manually verified public source entries outside the SuperPSX master list.
+    # Only exact Mocha share-page URLs are accepted.
+    if MOCHA_SUPPLEMENTAL.exists():
+        for raw_line in MOCHA_SUPPLEMENTAL.read_text(encoding="utf-8").splitlines():
+            parts = raw_line.split("\t", 1)
+            if len(parts) != 2:
+                continue
+            title, url = parts[0].strip(), parts[1].strip()
+            if title and is_mocha_share_url(url) and url not in seen:
+                seen.add(url)
+                rows.append((title, url))
     rows.sort(key=lambda pair: (pair[0].casefold(), pair[1]))
     MOCHA_TEXT.write_text("".join("{}\t{}\n".format(title, url) for title, url in rows), encoding="utf-8")
     return len(rows)
