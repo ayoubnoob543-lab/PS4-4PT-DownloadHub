@@ -49,7 +49,7 @@ const char * repository::getID() {
 int repository::updatePKGS() {
     std::string stateString;
     int ret = 0;
-    int cnt = 0;
+    bool foundPackageEntries = false;
     std::string downloadURL;
 
     YAML::Node repoYAML;
@@ -89,6 +89,7 @@ int repository::updatePKGS() {
 
                 if (attributes["pkgPath"].as<std::string>().find('.') == std::string::npos)
                     continue;
+                foundPackageEntries = true;
                 std::vector<std::string> pkgURLs;
                 auto addURL = [&](const std::string &candidate) {
                     if (candidate.empty()) return;
@@ -110,25 +111,17 @@ int repository::updatePKGS() {
                     (pkgURLs.size() > 1 ? " (+ mirrors)" : "");
                 LOG << stateString;
 
-                const int queued = threadPool::addJobSecondary([this, urls = pkgURLs, capture1 = type] {
-                    this->addPKG(urls, capture1);
-                });
-
-                if (queued == 0) {
-                    cnt++;
-                } else {
-                    // Avoid waiting forever if the secondary pool is unavailable.
-                    this->addPKG(pkgURLs, type);
-                }
+                // Package metadata is fetched through the shared PS4 sceHttp context.
+                // Keep repository indexing serial: concurrent range requests against the
+                // same context can destabilize the console and race package-list readers.
+                this->addPKG(pkgURLs, type);
             }
         }
     }
-    if(cnt>0) {
-        while (cnt > updatedCount)
-            std::this_thread::yield();
-        if (packageList->empty())
-            for (const auto &pkg: oldPackageList)
-                packageList->emplace_back(pkg);
+    if (foundPackageEntries && packageList->empty()) {
+        LOG << "Repository indexing produced no valid packages; preserving previous package list";
+        for (const auto &pkg: oldPackageList)
+            packageList->emplace_back(pkg);
     }
 
     oldPackageList.clear();
