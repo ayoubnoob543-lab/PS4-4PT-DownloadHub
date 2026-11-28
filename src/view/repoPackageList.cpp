@@ -28,10 +28,10 @@ repoPackageList::repoPackageList(Scene2D * mainScene, FT_Face fontLarge, FT_Face
     rectangleBaseHeight = ((frameHeight-frameHeight*TABVIEWSIZE-viewHeight) / packagesPerPage);
     rectangleDivisorHeight = (rectangleBaseHeight*RECTANGLEDIVISORHEIGHT);
 
-    bgColor = {255,255,255};
-    selectedColor = {0,0,0};
-    textColor = {180, 180, 180};
-    updateTextColor = {255, 0, 0};
+    bgColor = {13, 18, 30};
+    selectedColor = {74, 170, 255};
+    textColor = {205, 215, 230};
+    updateTextColor = {70, 220, 160};
 
     this->active = false;
     this->fontLarge = fontLarge;
