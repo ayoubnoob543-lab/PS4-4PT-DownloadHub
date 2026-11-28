@@ -300,11 +300,11 @@ def page_metadata(soup):
     data = {"region": None, "size": None, "version": None, "firmware": None, "cusa": None}
     for header in soup.select(".spsx-ver-head .spsx-ver-t"):
         value = header.get_text(" ", strip=True)
-        match = re.search(r"\\b(CUSA\\d{5})\\b", value, re.I)
+        match = re.search(r"\b(CUSA\d{5})\b", value, re.I)
         if match:
             data["cusa"] = match.group(1).upper()
         if "region" not in data or not data["region"]:
-            region = re.search(r"[-–]\s*([A-Z]{2,3})\\b", value)
+            region = re.search(r"[-–]\s*([A-Z]{2,3})\b", value)
             if region:
                 data["region"] = region.group(1)
     for table in soup.find_all("table"):
