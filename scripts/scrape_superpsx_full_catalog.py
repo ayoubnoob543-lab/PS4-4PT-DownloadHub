@@ -48,7 +48,7 @@ NEXT_WORDS = (
     "descarga", "enlace", "link", "click here", "here", "ir",
 )
 INTERSTITIAL_HOSTS = (
-    "filecrypt.cc", "mocha.my", "bit.ly", "tinyurl.com", "t.co", "cutt.ly",
+    "filecrypt.cc", "bit.ly", "tinyurl.com", "t.co", "cutt.ly",
     "linkvertise.com", "ouo.io", "adf.ly", "anotepad.com",
 )
 FILE_EXTENSIONS = (".pkg", ".zip", ".rar", ".7z", ".iso")
@@ -116,6 +116,13 @@ def visible_targets(root, base_url):
             if not raw or raw.lower().startswith(("javascript:", "mailto:", "tel:", "#")):
                 continue
             yield node, urljoin(base_url, raw), attr
+
+
+def is_mocha_share_url(url):
+    """Recognize a Mocha share page without treating it as a raw file URL."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    return (host == "mocha.my" or host.endswith(".mocha.my")) and parsed.path.rstrip("/").startswith("/share/")
 
 
 def is_ignored(url):
@@ -186,8 +193,27 @@ def looks_like_file(url, headers):
 
 
 def resolve_public_link(start_url):
-    """Follow redirects and public HTML continuation links; never submit forms."""
-    queue = [(start_url, 0, [])]
+    """Resolve ordinary public links; preserve Mocha shares as share-page URLs.
+
+    Mocha's published terms prohibit using share/API links as a bulk public
+    hosting/CDN layer, so this scraper records the share URL but does not
+    mint, scrape, or bulk-resolve underlying download tokens.
+    """
+    if is_mocha_share_url(start_url):
+        parsed = urlparse(start_url)
+        return [{
+            "source_url": start_url,
+            "resolved_url": start_url,
+            "resolved_host": parsed.hostname or "",
+            "resolved_host_family": "mocha",
+            "resolved_mirror_priority": 0,
+            "redirect_chain": [start_url],
+            "is_direct_file": False,
+            "resolution_hops": 0,
+            "resolution_status": "share_link",
+            "resolution_note": "Mocha share page preserved; not a raw direct-file URL.",
+        }]
+    queue = [(start_url, 0, [])
     seen = set()
     results = []
     while queue and len(results) < MAX_BRANCHES:
@@ -310,6 +336,7 @@ def write_outputs(result, include_derived=True):
         "source_link_count": len(result["links"]),
         "resolved_candidate_count": len(resolved),
         "direct_file_count": sum(1 for x in resolved if x.get("is_direct_file")),
+        "share_link_count": sum(1 for x in resolved if x.get("resolution_status") == "share_link"),
         "links": resolved,
     }
     MIRROR_INDEX.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
