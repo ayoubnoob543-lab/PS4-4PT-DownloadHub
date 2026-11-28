@@ -5,10 +5,9 @@
 extern "C" {
 #endif
 
-#include "../../../../../../../../opt/OpenOrbis-PS4-Toolchain/include/stddef.h"
-#include "../../../../../../../../opt/OpenOrbis-PS4-Toolchain/include/stdint.h"
-
-#include "../../../../../../../../opt/OpenOrbis-PS4-Toolchain/include/sys/types.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/types.h>
 
 // jailbreak.h
 typedef struct {
