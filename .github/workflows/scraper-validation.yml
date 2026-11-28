@@ -49,6 +49,18 @@ jobs:
           assert module.kind("Game Update 1.02") == "update"
           assert module.kind("DLC pack") == "dlc"
           assert module.kind("Full Game") == "game"
+          assert module.is_mocha_share_url("https://mocha.my/share/abc123")
+          assert module.is_mocha_share_url("https://cdn.mocha.my/share/abc123")
+          assert not module.is_mocha_share_url("https://mocha.my/dashboard")
+          assert not module.is_mocha_share_url("https://example.org/share/abc123")
+          mocha_result = module.resolve_public_link("https://mocha.my/share/abc123")
+          assert len(mocha_result) == 1
+          assert mocha_result[0]["resolution_status"] == "share_link"
+          assert mocha_result[0]["is_direct_file"] is False
+          # A Mocha share page is not treated as a generic link container.
+          mocha_html = '<html><body><a href="https://random.example/privacy">Privacy</a><a href="https://github.com/example">GitHub</a></body></html>'
+          assert not module.page_next_links(mocha_html, "https://mocha.my/share/abc123")
+
           assert module.looks_like_file("https://cdn.example/game.pkg", {})
           assert module.looks_like_file(
               "https://cdn.example/download?id=123",
