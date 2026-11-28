@@ -431,7 +431,7 @@ void networkShutDown() {
     if(libNetMemId>=0)
         sceNetPoolDestroy(libNetMemId);
     if(libSslId>=0)
-        sceSslTerm(libSslId);
+        sceSslTerm();
     sceNetTerm();
 }
 void unloadModules() {
