@@ -449,6 +449,31 @@ def extract_visible_links(soup, page_url, game, cover_url, meta, seen):
     roots = soup.select("article, main, .entry-content, .post-content, .td-post-content")
     root = max(roots, key=lambda node: len(node.find_all(["a", "button"], href=True))) if roots else soup.body or soup
     found = []
+    # SuperPSX marks Mocha mirrors explicitly. Capture every matching anchor
+    # from the whole document (not just the selected article container) and
+    # preserve its href verbatim after resolving only relative URL syntax.
+    # Do not request, redirect, or inspect the Mocha share page.
+    for node in soup.select('a.spsx-host[data-host="mocha"][href]'):
+        raw_href = (node.get("href") or "").strip()
+        href = urljoin(page_url, raw_href)
+        if not raw_href or href in seen or not is_mocha_share_url(href):
+            continue
+        seen.add(href)
+        context, description, heading = link_context(node, soup, page_url)
+        label = node.get_text(" ", strip=True)
+        priority, family = host_info(urlparse(href).hostname)
+        found.append({
+            "title": game["name"], "game_page": game["url"],
+            "cover_url": cover_url, "download_page": page_url,
+            "type": kind(context), "type_context": context[:700],
+            "section_heading": heading[:180],
+            "description": description[:500] or label or "Visible Mocha mirror",
+            "link_label": label, "host": urlparse(href).hostname or "",
+            "host_family": family, "mirror_priority": priority,
+            "source_attribute": "href", "url": href, **meta,
+            "status": "visible_page_link",
+        })
+
     for node, href, source_attr in visible_targets(root, page_url):
         if is_ignored(href) or href in seen:
             continue
