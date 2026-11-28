@@ -53,6 +53,112 @@ INTERSTITIAL_HOSTS = (
 )
 FILE_EXTENSIONS = (".pkg", ".zip", ".rar", ".7z", ".iso")
 
+# Curated popularity order for the 100-game smoke test. Matching is against the
+# published game-list names; unmatched titles are skipped rather than replaced
+# with arbitrary alphabetical entries.
+POPULAR_TITLES = [
+    "Grand Theft Auto V",
+    "Marvel's Spider-Man",
+    "God of War",
+    "Horizon Zero Dawn",
+    "Uncharted 4: A Thief's End",
+    "The Last of Us Remastered",
+    "Minecraft: PlayStation 4 Edition",
+    "Call of Duty: Black Ops III",
+    "Call of Duty: WWII",
+    "Gran Turismo Sport",
+    "The Witcher 3: Wild Hunt",
+    "The Last of Us Part II",
+    "Uncharted: The Nathan Drake Collection",
+    "Ghost of Tsushima",
+    "Bloodborne",
+    "Call of Duty: Infinite Warfare",
+    "Star Wars Battlefront",
+    "Days Gone",
+    "Ratchet & Clank",
+    "Tekken 7",
+    "Naruto Shippuden: Ultimate Ninja Storm 4",
+    "Call of Duty: Advanced Warfare",
+    "inFAMOUS Second Son",
+    "God of War III Remastered",
+    "Detroit: Become Human",
+    "LittleBigPlanet 3",
+    "Uncharted: The Lost Legacy",
+    "Final Fantasy VII Remake",
+    "Driveclub",
+    "Dragon Ball Xenoverse 2",
+    "Death Stranding",
+    "Dragon Ball FighterZ",
+    "Until Dawn",
+    "Monster Hunter: World",
+    "Dark Souls III",
+    "Jump Force",
+    "Cyberpunk 2077",
+    "Metal Gear Solid V: The Phantom Pain",
+    "Dragon Ball Z: Kakarot",
+    "FIFA 17",
+    "Elden Ring",
+    "Nioh",
+    "NieR: Automata",
+    "Final Fantasy XV",
+    "Dragon Ball: Xenoverse",
+    "Crash Bandicoot N. Sane Trilogy",
+    "FIFA 18",
+    "Persona 5 Royal",
+    "Naruto to Boruto: Shinobi Striker",
+    "Killzone: Shadow Fall",
+    "Red Dead Redemption 2",
+    "Assassin's Creed Odyssey",
+    "Assassin's Creed Origins",
+    "Far Cry 5",
+    "Far Cry 6",
+    "Resident Evil 2",
+    "Resident Evil 3",
+    "Resident Evil 7: Biohazard",
+    "Resident Evil Village",
+    "Mortal Kombat 11",
+    "Mortal Kombat X",
+    "FIFA 19",
+    "FIFA 20",
+    "FIFA 21",
+    "FIFA 22",
+    "EA Sports FC 24",
+    "NBA 2K20",
+    "NBA 2K21",
+    "PES 2021",
+    "eFootball PES 2020",
+    "Battlefield 1",
+    "Battlefield V",
+    "Battlefield 4",
+    "Apex Legends",
+    "Fortnite",
+    "Rocket League",
+    "Overwatch",
+    "Rainbow Six Siege",
+    "The Crew 2",
+    "Need for Speed Heat",
+    "Need for Speed Payback",
+    "F1 2020",
+    "F1 2021",
+    "Sekiro: Shadows Die Twice",
+    "Dark Souls Remastered",
+    "Dark Souls II: Scholar of the First Sin",
+    "Demon's Souls",
+    "Hogwarts Legacy",
+    "Stray",
+    "It Takes Two",
+    "A Way Out",
+    "Red Dead Redemption",
+    "Watch Dogs 2",
+    "Watch Dogs Legion",
+    "Marvel's Guardians of the Galaxy",
+    "Shadow of the Tomb Raider",
+    "Rise of the Tomb Raider",
+    "Tomb Raider: Definitive Edition",
+    "The Elder Scrolls V: Skyrim Special Edition",
+    "Fallout 4"
+]
+
 
 def session():
     s = requests.Session()
@@ -76,6 +182,29 @@ def kind(label):
     if re.search(r"\b(dlc|add[\s-]?on|addon|expansion|expansión)\b", x):
         return "dlc"
     return "game"
+
+
+def page_image(soup, page_url):
+    """Return the page's own declared cover/featured image, without guessing."""
+    for selector, attr in (
+        ('meta[property="og:image"]', "content"),
+        ('meta[name="twitter:image"]', "content"),
+        ('link[rel="image_src"]', "href"),
+    ):
+        node = soup.select_one(selector)
+        value = (node.get(attr) or "").strip() if node else ""
+        if value:
+            return urljoin(page_url, value)
+    for selector in (".post-thumbnail img", ".featured-image img", "article img", "main img"):
+        node = soup.select_one(selector)
+        value = ((node.get("data-src") or node.get("src") or "").strip() if node else "")
+        if value and not value.startswith("data:"):
+            return urljoin(page_url, value)
+    return None
+
+
+def normalize_title(value):
+    return re.sub(r"[^a-z0-9]+", "", (value or "").casefold())
 
 
 def page_metadata(soup):
@@ -286,6 +415,7 @@ def extract_game_page(game):
     response = session().get(game["url"], timeout=TIMEOUT, allow_redirects=True)
     response.raise_for_status()
     soup = BeautifulSoup(read_limited(response).decode(response.encoding or "utf-8", errors="replace"), "html.parser")
+    cover_url = page_image(soup, response.url)
     target = game["url"] if "/dll-" in urlparse(game["url"]).path else dll_url(game["url"], soup)
     if not target:
         raise ValueError("download_page_not_found")
@@ -306,6 +436,7 @@ def extract_game_page(game):
         priority, family = host_info(urlparse(href).hostname)
         found.append({
             "title": game["name"], "game_page": game["url"],
+            "cover_url": cover_url or page_image(dll_soup, dll_response.url),
             "download_page": dll_response.url, "type": kind(description or label),
             "description": description or label or "Visible external link",
             "link_label": label, "host": urlparse(href).hostname or "",
@@ -383,7 +514,8 @@ def process_game(game, resolve_delay):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int, default=0, help="0 = entire published game list")
+    parser.add_argument("--limit", type=int, default=100, help="number of popular games to test (default: 100; 0 = all)")
+    parser.add_argument("--top-popular", action="store_true", help="select games in curated popularity order instead of source-list order")
     parser.add_argument("--delay", type=float, default=0.15, help="per-worker delay between game pages")
     parser.add_argument("--start", type=int, default=0, help="zero-based source offset")
     parser.add_argument("--resolve-delay", type=float, default=0.05)
@@ -404,7 +536,22 @@ def main():
     source = session().get(LIST_URL, timeout=TIMEOUT)
     source.raise_for_status()
     all_games = source.json().get("games", [])
-    games = all_games[max(0, args.start):]
+    if args.top_popular:
+        by_title = {normalize_title(g.get("name")): g for g in all_games if g.get("name")}
+        ranked = []
+        missing_popular = []
+        for rank, title in enumerate(POPULAR_TITLES, 1):
+            game = by_title.get(normalize_title(title))
+            if game:
+                ranked.append({**game, "popularity_rank": rank})
+            else:
+                missing_popular.append(title)
+        games = ranked
+        if missing_popular:
+            print(f"Popularity list: {len(missing_popular)} titles not found in source catalog.", flush=True)
+    else:
+        games = all_games
+    games = games[max(0, args.start):]
     if args.limit:
         games = games[:args.limit]
 
@@ -413,6 +560,8 @@ def main():
         "processed_games": [], "links": [], "errors": [], "resolution_errors": [],
         "host_priority": {family: priority for _, priority, family in HOST_PRIORITY},
         "workers": args.workers,
+        "selection": "top_popular" if args.top_popular else "source_order",
+        "cover_image_count": sum(1 for x in []),
         "note": "All publicly visible links are retained, including game, update and DLC links. Redirects and public HTML continuation links are followed; no CAPTCHA, login, anti-bot, form, or JavaScript challenge is bypassed.",
     }
 
