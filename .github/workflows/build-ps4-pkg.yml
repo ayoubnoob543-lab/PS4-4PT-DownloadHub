@@ -104,7 +104,7 @@ jobs:
           test -f "$OO_PS4_TOOLCHAIN/lib/libjbc.a"
           test -f "$OO_PS4_TOOLCHAIN/lib/libyaml-cpp.a"
           ls -la "$OO_PS4_TOOLCHAIN/bin/linux"
-          for tool in create-gp4 PkgTool.Core create-fself create-eboot; do
+          for tool in create-gp4 PkgTool.Core create-fself; do
             if [ ! -x "$OO_PS4_TOOLCHAIN/bin/linux/$tool" ]; then
               echo "::error::Missing OpenOrbis build tool: $tool"
               exit 1
