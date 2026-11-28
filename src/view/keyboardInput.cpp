@@ -108,7 +108,7 @@ void keyboardInput::disableKeyboard() {
     sceImeDialogTerm();
     status = ORBIS_DIALOG_STATUS_NONE;
     std::wstring oldText = std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t>{}.from_bytes(text);
-    std::fill(buffer, buffer + KEYBOARD_MAX_INPUT_LENGTH, L'\\0');
+    std::fill(buffer, buffer + KEYBOARD_MAX_INPUT_LENGTH, L'\0');
     const size_t old_length = std::min(oldText.size(), static_cast<size_t>(KEYBOARD_MAX_INPUT_LENGTH - 1));
     std::copy_n(oldText.begin(), old_length, buffer);
 }
