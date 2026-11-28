@@ -72,11 +72,19 @@ jobs:
           echo "Mocha share links: $(wc -l < catalog/ps4-games/mocha-share-links.txt)"
           echo "Typed catalog rows: $(($(wc -l < catalog/ps4-games/mocha-catalog.tsv)-1))"
           echo "All visible host links: $(($(wc -l < catalog/ps4-games/superpsx-visible-links.tsv)-1))"
-          if grep -Ev $'^[^\t]*\thttps?://([^/]*\.)?mocha\.my/share/[^[:space:]]+$' catalog/ps4-games/mocha-share-links.txt; then
+          if grep -Ev $'^[^\\t]*\\thttps?://([^/]*\\.)?mocha\\.my/share/[^[:space:]]+$' catalog/ps4-games/mocha-share-links.txt; then
             echo "Unexpected non-Mocha entry found."
             exit 1
           fi
 
+          rows=$(awk -F '\\t' 'NR > 1 && $3 ~ /^https:\\/\\/mocha\\.my\\/share\\// { n++ } END { print n+0 }' catalog/ps4-games/mocha-catalog.tsv)
+          titles=$(awk -F '\\t' 'NR > 1 && $3 ~ /^https:\\/\\/mocha\\.my\\/share\\// { print $2 }' catalog/ps4-games/mocha-catalog.tsv | sort -u | wc -l)
+          echo "Validated share rows: $rows"
+          echo "Validated titles: $titles"
+          if [ "$rows" -lt 2000 ] || [ "$titles" -lt 900 ]; then
+            echo "::error::Refusing to publish incomplete catalogue ($rows links / $titles titles)."
+            exit 1
+          fi
       - name: Publish catalog files
         if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         run: |
