@@ -52,7 +52,7 @@ void homeView::loadWelcomeText(){
     std::string welcomeString(getMainLang()->WELCOME_MESSAGE);
     welcomeString.replace(welcomeString.find(".user."),6,username);
     welcomeText = welcomeString + ": " + out.str();
-    welcomeSubText = std::string(getMainLang()->DEVELOPED_BY) + "@victorrjimenezz";
+    welcomeSubText = "PS4 DOWNLOAD HUB  |  CATALOG  •  DOWNLOADS  •  UPDATES";
     pkgLink = getMainLang()->PKG_DIRECT_DOWNLOAD;
 }
 void homeView::langChanged() {
@@ -61,6 +61,8 @@ void homeView::langChanged() {
     keyboardInput = new class keyboardInput(mainScene, fontSmall, keyboardX, HOMEVIEW_KEYBOARD_Y*frameHeight, frameWidth * (1 - HOMEVIEW_KEYBOARD_X * 2), HOMEVIEW_KEYBOARD_HEIGHT*frameHeight,getMainLang()->PKG_DIRECT_DOWNLOAD.c_str(), "https://",ORBIS_TYPE_TYPE_URL,ORBIS_BUTTON_LABEL_GO);
 }
 void homeView::updateView() {
+    mainScene->DrawRectangle(56, 70, frameWidth - 112, 650, {20, 29, 47});
+    mainScene->DrawRectangle(56, 70, 10, 650, {74, 170, 255});
     logo->Draw(mainScene,logoX,logoY);
     mainScene->DrawText((char*) welcomeText.c_str(),fontLarge,100,400,bgColor,textColor);
     mainScene->DrawText((char*) welcomeSubText.c_str(),fontMedium,100,600,bgColor,textColor);;
