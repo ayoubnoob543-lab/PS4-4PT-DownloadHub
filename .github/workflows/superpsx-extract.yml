@@ -77,8 +77,8 @@ jobs:
             exit 1
           fi
 
-          rows=$(awk -F '\\t' 'NR > 1 && $3 ~ /^https:\\/\\/mocha\\.my\\/share\\// { n++ } END { print n+0 }' catalog/ps4-games/mocha-catalog.tsv)
-          titles=$(awk -F '\\t' 'NR > 1 && $3 ~ /^https:\\/\\/mocha\\.my\\/share\\// { print $2 }' catalog/ps4-games/mocha-catalog.tsv | sort -u | wc -l)
+          rows=$(awk -F '\t' 'NR > 1 && index($3, "https://mocha.my/share/") == 1 { n++ } END { print n+0 }' catalog/ps4-games/mocha-catalog.tsv)
+          titles=$(awk -F '\t' 'NR > 1 && index($3, "https://mocha.my/share/") == 1 { print $2 }' catalog/ps4-games/mocha-catalog.tsv | sort -u | wc -l)
           echo "Validated share rows: $rows"
           echo "Validated titles: $titles"
           if [ "$rows" -lt 2000 ] || [ "$titles" -lt 900 ]; then
