@@ -45,6 +45,9 @@ jobs:
       - name: Validate scraper syntax
         run: python -m py_compile scripts/scrape_superpsx_full_catalog.py
 
+      - name: Test game, update and DLC classification
+        run: python -m unittest discover -s tests -p 'test_*.py'
+
       - name: Extract Mocha share links from every game
         run: |
           set -euo pipefail
@@ -68,7 +71,7 @@ jobs:
             exit 1
           fi
 
-      - name: Publish only the text file
+      - name: Publish catalog files
         if: success() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         run: |
           set -euo pipefail
