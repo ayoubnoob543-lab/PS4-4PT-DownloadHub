@@ -52,7 +52,7 @@ void homeView::loadWelcomeText(){
     std::string welcomeString(getMainLang()->WELCOME_MESSAGE);
     welcomeString.replace(welcomeString.find(".user."),6,username);
     welcomeText = welcomeString + ": " + out.str();
-    welcomeSubText = "PS4 DOWNLOAD HUB  |  CATALOGO  •  JUEGOS  •  ACTUALIZACIONES";
+    welcomeSubText = "PS4 DOWNLOAD HUB  |  CATÁLOGO  •  JUEGOS  •  ACTUALIZACIONES";
     pkgLink = getMainLang()->PKG_DIRECT_DOWNLOAD;
 }
 void homeView::langChanged() {
