@@ -25,7 +25,7 @@ filterView::filterView(Scene2D *mainScene, FT_Face font, int x, int y, int width
     this->sortByY = y - height / 3 +FILTER_CHECKBOX_HEIGHT;
     this->filterY = y + height / 8 +FILTER_CHECKBOX_HEIGHT;
 
-    this->textColor = {0,0,0};
+    this->textColor = {235, 240, 248};
     this->checkboxColor = {255,255,255};
     this->checkboxEnabledColor = {255,0,0};
     this->backgroundColor = {180,180,180};
