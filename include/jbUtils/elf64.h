@@ -31,7 +31,7 @@
 
 #include "elf_common.h"
 
-#include "../../../../../../../../opt/OpenOrbis-PS4-Toolchain/include/stdint.h"
+#include <stdint.h>
 
 /*
  * ELF definitions common to all 64-bit architectures.
