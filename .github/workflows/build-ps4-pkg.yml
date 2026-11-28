@@ -70,6 +70,14 @@ jobs:
           echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
 
+      - name: Build current OpenOrbis create-gp4 utility
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/OpenOrbis/create-gp4.git "$RUNNER_TEMP/create-gp4"
+          (cd "$RUNNER_TEMP/create-gp4/cmd/create-gp4" && go build -o "$OO_PS4_TOOLCHAIN/bin/linux/create-gp4" .)
+          chmod +x "$OO_PS4_TOOLCHAIN/bin/linux/create-gp4"
+          "$OO_PS4_TOOLCHAIN/bin/linux/create-gp4" -h 2>&1 | grep -q -- '-path'
+
       - name: Build OpenOrbis create-fself utility
         run: |
           set -euo pipefail
