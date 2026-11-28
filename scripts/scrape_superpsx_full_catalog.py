@@ -213,7 +213,7 @@ def resolve_public_link(start_url):
             "resolution_status": "share_link",
             "resolution_note": "Mocha share page preserved; not a raw direct-file URL.",
         }]
-    queue = [(start_url, 0, [])
+    queue = [(start_url, 0, [])]
     seen = set()
     results = []
     while queue and len(results) < MAX_BRANCHES:
