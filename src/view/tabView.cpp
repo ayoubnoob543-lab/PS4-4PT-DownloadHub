@@ -11,7 +11,7 @@ tabView::tabView(Scene2D *scene, int frameWidth, int frameHeight) : tabRectange(
     mainScene = scene;
     this->frameWidth = frameWidth;
     this->frameHeight = frameHeight;
-    tabColor = {110,110,110};
+    tabColor = {22, 29, 45};
     tabSelected = HOME;
     int tabViewSize = static_cast<int>(frameHeight*(TABVIEWSIZE));
     tabRectange = {0, frameHeight-tabViewSize,frameWidth,tabViewSize,tabColor};
