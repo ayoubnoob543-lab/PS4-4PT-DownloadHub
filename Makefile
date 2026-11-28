@@ -81,13 +81,19 @@ ifeq ($(UNAME_S),Darwin)
 		CDIR    := macos
 endif
 
-all: $(CONTENT_ID).pkg sce_sys/param.sfo
-	rm -r $(INTDIR)
-	rm -r pkg.gp4
-	rm -r sce_sys/param.sfo
-	rm -r eboot.bin
-	scp $(CONTENT_ID).pkg victor@192.168.1.11:/var/www/html/test.pkg
-	curl -v 'http://192.168.1.105:12800/api/install' --data '{"type":"direct","packages":["http://192.168.1.11/test.pkg"]}'
+.PHONY: all package deploy clean
+
+# Safe default: build the PKG locally; never deploy as a side effect of make.
+all: package
+
+package: $(CONTENT_ID).pkg
+
+# Optional deployment is explicit and requires caller-supplied destinations.
+deploy: package
+	@test -n "$(DEPLOY_SCP_TARGET)" || (echo "Set DEPLOY_SCP_TARGET=user@host:/path/file.pkg"; exit 1)
+	@test -n "$(DEPLOY_INSTALL_URL)" || (echo "Set DEPLOY_INSTALL_URL=http://host:port/api/install"; exit 1)
+	scp $(CONTENT_ID).pkg "$(DEPLOY_SCP_TARGET)"
+	curl --fail --show-error --silent "$(DEPLOY_INSTALL_URL)" --data '{"type":"direct","packages":["$(DEPLOY_PACKAGE_URL)"]}'
 $(CONTENT_ID).pkg: pkg.gp4
 	$(TOOLCHAIN)/bin/$(CDIR)/PkgTool.Core pkg_build $< .
 
@@ -125,4 +131,4 @@ $(INTDIR)/%.o: $(PROJDIR)/%.cpp
 #	$(CCX) $(CXXFLAGS) -o $@ $<
 
 clean:
-	rm -rf $(CONTENT_ID).pkg sce_sys/param.sfo build eboot.bin
+	rm -rf $(CONTENT_ID).pkg pkg.gp4 sce_sys/param.sfo build eboot.bin
