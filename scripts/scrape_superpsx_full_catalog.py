@@ -463,7 +463,7 @@ def write_mocha_text(result):
         rows.append((kind(item.get("description", "") or title), title, url))
     if MOCHA_SUPPLEMENTAL.exists():
         for raw_line in MOCHA_SUPPLEMENTAL.read_text(encoding="utf-8").splitlines():
-            parts = raw_line.split("\\t", 1)
+            parts = raw_line.split("\t", 1)
             if len(parts) != 2:
                 continue
             title, url = parts[0].strip(), parts[1].strip()
@@ -471,8 +471,8 @@ def write_mocha_text(result):
                 seen.add(url)
                 rows.append((kind(title), title, url))
     rows.sort(key=lambda row: (row[0], row[1].casefold(), row[2]))
-    MOCHA_TEXT.write_text("".join("{}\\t{}\\n".format(title, url) for _, title, url in rows), encoding="utf-8")
-    MOCHA_CATALOG.write_text("type\\ttitle\\tmocha_url\\n" + "".join("{}\\t{}\\t{}\\n".format(category, title, url) for category, title, url in rows), encoding="utf-8")
+    MOCHA_TEXT.write_text("".join("{}\t{}\n".format(title, url) for _, title, url in rows), encoding="utf-8")
+    MOCHA_CATALOG.write_text("type\ttitle\tmocha_url\n" + "".join("{}\t{}\t{}\n".format(category, title, url) for category, title, url in rows), encoding="utf-8")
     counts = Counter(category for category, _, _ in rows)
     print("Mocha types: {}".format(dict(counts)), flush=True)
     return len(rows)
