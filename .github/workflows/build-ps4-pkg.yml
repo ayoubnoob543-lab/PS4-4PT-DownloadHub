@@ -1,0 +1,106 @@
+name: Build PS4 PKG
+
+on:
+  push:
+    branches:
+      - feat/download-reliability-throughput
+    paths:
+      - "src/**"
+      - "include/**"
+      - "assets/**"
+      - "sce_sys/**"
+      - "Makefile"
+      - ".github/workflows/build-ps4-pkg.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4-pkg-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 cmake ninja-build git make curl tar unzip
+          echo "$(dirname "$(command -v clang-18)")" >> "$GITHUB_PATH"
+          sudo ln -sf "$(command -v clang-18)" /usr/local/bin/clang
+          sudo ln -sf "$(command -v clang++-18)" /usr/local/bin/clang++
+          sudo ln -sf "$(command -v ld.lld-18)" /usr/local/bin/ld.lld
+
+      - name: Install .NET runtime for PKG tools
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install pinned OpenOrbis toolchain
+        run: |
+          set -euo pipefail
+          export OO_PS4_TOOLCHAIN="$RUNNER_TEMP/OpenOrbis-PS4-Toolchain"
+          mkdir -p "$OO_PS4_TOOLCHAIN"
+          curl -fL --retry 3 "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o "$RUNNER_TEMP/oosdk.tar.gz"
+          tar -xzf "$RUNNER_TEMP/oosdk.tar.gz" -C "$OO_PS4_TOOLCHAIN"
+          echo "OO_PS4_TOOLCHAIN=$OO_PS4_TOOLCHAIN" >> "$GITHUB_ENV"
+          echo "$OO_PS4_TOOLCHAIN/bin/linux" >> "$GITHUB_PATH"
+          chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
+
+      - name: Build and install libjbc
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/bucanero/ps4-libjbc.git "$RUNNER_TEMP/ps4-libjbc"
+          make -C "$RUNNER_TEMP/ps4-libjbc" install
+
+      - name: Build and install yaml-cpp for PS4
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 0.8.0 https://github.com/jbeder/yaml-cpp.git "$RUNNER_TEMP/yaml-cpp"
+          cmake -S "$RUNNER_TEMP/yaml-cpp" -B "$RUNNER_TEMP/yaml-cpp/build" -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Generic \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_FLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -isysroot $OO_PS4_TOOLCHAIN -isystem $OO_PS4_TOOLCHAIN/include" \
+            -DCMAKE_CXX_FLAGS="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -stdlib=libc++ -isysroot $OO_PS4_TOOLCHAIN -isystem $OO_PS4_TOOLCHAIN/include -isystem $OO_PS4_TOOLCHAIN/include/c++/v1" \
+            -DCMAKE_INSTALL_PREFIX="$OO_PS4_TOOLCHAIN" \
+            -DYAML_BUILD_SHARED_LIBS=OFF \
+            -DYAML_CPP_BUILD_TESTS=OFF \
+            -DYAML_CPP_BUILD_TOOLS=OFF
+          cmake --build "$RUNNER_TEMP/yaml-cpp/build" --parallel 2
+          cmake --install "$RUNNER_TEMP/yaml-cpp/build"
+
+      - name: Verify required PS4 libraries and package tools
+        run: |
+          set -euo pipefail
+          test -f "$OO_PS4_TOOLCHAIN/lib/libjbc.a"
+          test -f "$OO_PS4_TOOLCHAIN/lib/libyaml-cpp.a"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-gp4"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/PkgTool.Core"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-fself"
+          test -x "$OO_PS4_TOOLCHAIN/bin/linux/create-eboot"
+
+      - name: Compile and package
+        run: |
+          set -euo pipefail
+          make clean
+          make package
+          PKG=$(find . -maxdepth 1 -type f -name '*.pkg' -size +100k -print -quit)
+          test -n "$PKG"
+          sha256sum "$PKG"
+          echo "PKG_PATH=$PKG" >> "$GITHUB_ENV"
+
+      - name: Upload installable PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS4-Download-Hub-PKG
+          path: ${{ env.PKG_PATH }}
+          if-no-files-found: error
+          retention-days: 30
