@@ -16,10 +16,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ps4-pkg-build
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-24.04
