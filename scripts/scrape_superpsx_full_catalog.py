@@ -207,38 +207,14 @@ def link_context(node, root, page_url):
             block = candidate
             break
 
-    # Some pages put "Updates" / "DLC" in a sibling heading or label rather
-    # than in the link's own paragraph. Inspect a few preceding siblings at
-    # each nearby DOM level, stopping at the content root.
-    nearby = []
-    current = node
-    for _ in range(5):
-        parent = getattr(current, "parent", None)
-        if parent is None:
-            break
-        siblings = list(current.previous_siblings)[-4:]
-        for sibling in siblings:
-            # Only carry explicit heading/label siblings upward. Including an
-            # entire previous content block leaks its "Updates" label into
-            # the next DLC section and misclassifies that section.
-            if getattr(sibling, "name", None) not in {"h1", "h2", "h3", "h4", "h5", "h6", "strong", "b"}:
-                continue
-            value = sibling.get_text(" ", strip=True)
-            if value:
-                nearby.append(value[:180])
-        current = parent
-        if current is root:
-            break
-
-    heading = ""
-    for previous in node.find_all_previous(["h1", "h2", "h3", "h4", "h5", "h6", "strong", "b"]):
-        heading = previous.get_text(" ", strip=True)
-        if heading:
-            break
+    # Use only the nearest preceding heading/label. Accumulating all earlier
+    # headings leaks labels from previous sections (e.g. "Updates" into DLC).
+    previous = node.find_previous(["h1", "h2", "h3", "h4", "h5", "h6", "strong", "b"])
+    heading = previous.get_text(" ", strip=True) if previous else ""
 
     attrs = " ".join(str(node.get(key, "")) for key in ("aria-label", "title", "data-title", "data-label"))
     href = urljoin(page_url, (node.get("href") or node.get("data-href") or node.get("data-url") or "").strip())
-    context = " ".join(part for part in (label, block, heading, attrs, " ".join(nearby), urlparse(href).path) if part)
+    context = " ".join(part for part in (label, block, heading, attrs, urlparse(href).path) if part)
     return context[:1200], block or label, heading
 
 
