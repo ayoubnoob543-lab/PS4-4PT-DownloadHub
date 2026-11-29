@@ -37,9 +37,19 @@ jobs:
       - name: Install legacy OpenSSL runtime required by PkgTool.Core
         run: |
           set -euo pipefail
-          echo "deb [arch=amd64] https://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal-security.list
-          sudo apt-get update
-          sudo apt-get install -y libssl1.1
+          # security.ubuntu.com can intermittently fail on hosted runners.
+          # Use APT retries and fall back to the Ubuntu archive mirror.
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-retries
+          printf '%s\n' \
+            'deb [arch=amd64] https://security.ubuntu.com/ubuntu focal-security main' \
+            'deb [arch=amd64] https://archive.ubuntu.com/ubuntu focal-security main' \
+            | sudo tee /etc/apt/sources.list.d/focal-security.list
+          for attempt in 1 2 3; do
+            if sudo apt-get -o Acquire::Retries=5 update; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
+          sudo apt-get -o Acquire::Retries=5 install -y libssl1.1
           ldconfig -p | grep -F 'libssl.so.1.1'
 
       - name: Install .NET runtime for PKG tools
