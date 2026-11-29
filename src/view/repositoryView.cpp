@@ -35,6 +35,7 @@ repositoryView::repositoryView(Scene2D * mainScene, FT_Face fontLarge, FT_Face f
     textColor = {205, 215, 230};
 
     this->isOnKeyboard = false;
+    this->startupFrames = 0;
     this->fontLarge = fontLarge;
     this->fontMedium = fontMedium;
     this->fontSmall = fontSmall;
@@ -95,6 +96,16 @@ void repositoryView::fillPage() {
 }
 
 void repositoryView::updateView() {
+    // Match the safe startup pattern used by NULL_store: draw the UI first,
+    // then let repository workers touch the network on a later frame.
+    if (startupFrames < 2) {
+        startupFrames++;
+    } else if (startupFrames == 2) {
+        startupFrames++;
+        for (repository *repo : *repositoryList)
+            if (repo != nullptr)
+                repo->startUpdate();
+    }
     int selectedTemp;
     std::string printStr;
     int totalPages = ceil((double)repositoryList->size()/reposPerPage);
@@ -218,6 +229,7 @@ void repositoryView::hasEntered(){
         repository * repo = repository::fetchRepo(capture0.c_str());
         if (repo != nullptr) {
             addRepository(repo);
+            repo->startUpdate();
             fillPage();
         } else {
             std::string errmessage = getMainLang()->NO_REPO_FOUND_AT;

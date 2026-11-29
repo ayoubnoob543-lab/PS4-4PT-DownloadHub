@@ -5,6 +5,7 @@
 #ifndef CYDI4_REPOSITORY_H
 #define CYDI4_REPOSITORY_H
 #include <string>
+#include <atomic>
 
 #include <vector>
 #include "../../include/utils/threadPool.h"
@@ -24,6 +25,7 @@ private:
 
     PNG * icon;
     std::vector<std::shared_ptr<package>> *packageList;
+    std::atomic_bool updateStarted;
     void addPKG(const std::vector<std::string> &pkgURLs, std::string pkgType);
     bool updating;
     bool updated;
@@ -36,6 +38,7 @@ private:
 public:
     explicit repository(const char * id, const char *name, const char * repoURL, const char * repoLocalPath, const char * iconPath);
     static repository* fetchRepo(const char *repoURLStr);
+    void startUpdate();
     int updateRepository();
     PNG * getIcon();
     const char * getID();

@@ -23,18 +23,21 @@
 #include <yaml-cpp/yaml.h>
 
 
-repository::repository(const char * id, const char *name, const char *repoURL, const char * repoLocalPath, const char * iconPath) : id(id), repoURL(repoURL), repoLocalPath(repoLocalPath), addPKGMtx(), updateMtx() {
+repository::repository(const char * id, const char *name, const char *repoURL, const char * repoLocalPath, const char * iconPath) : id(id), repoURL(repoURL), repoLocalPath(repoLocalPath), addPKGMtx(), updateMtx(), updateStarted(false) {
     this->name = std::string(name);
     transform(this->repoURL.begin(), this->repoURL.end(), this->repoURL.begin(), ::tolower);
     std::string iconPathStr = iconPath;
     this->icon = hasEnding(iconPath,".gif") ? new GIF(iconPath,ICON_DEFAULT_WIDTH,ICON_DEFAULT_HEIGHT) : new PNG(iconPath,ICON_DEFAULT_WIDTH,ICON_DEFAULT_HEIGHT);
     this->updating = false;
-    this->updated = true;
     this->updated = false;
     this->willDelete =false;
     packageList = new std::vector<std::shared_ptr<package>>;
+}
 
-    threadPool::addJob([&] {
+void repository::startUpdate() {
+    if (updateStarted.exchange(true))
+        return;
+    threadPool::addJob([this] {
         std::unique_lock<std::mutex> lock(updateMtx);
         updating = true;
         this->updatePKGS();
@@ -470,4 +473,3 @@ void repository::addPKG(const std::vector<std::string> &pkgURLs, std::string pkg
         updatedCount++;
     }
 }
-

@@ -76,6 +76,7 @@ private:
 
     std::string terminalRepoURL;
     bool isOnKeyboard;
+    int startupFrames;
     const int frameWidth = 0;
     const int frameHeight = 0;
     const int viewWidth = 0;
