@@ -45,8 +45,6 @@ downloadView::downloadView(Scene2D * mainScene, FT_Face fontLarge, FT_Face fontM
     currPage = 0;
     selected = 0;
 
-    loadDownloadList();
-
     int repoX = static_cast<int>(frameWidth*REPO_X_POS);
     this->repoIconX = static_cast<int>(REPO_ICON_POS*repoX);
     for(int i =0; i < downloadsPerPage; i++) downloadRectangles[i] = {repoX, i * rectangleBaseHeight + rectangleBaseHeight / 2, frameWidth, rectangleBaseHeight, i * rectangleBaseHeight + rectangleBaseHeight / 2 - 1 * rectangleBaseHeight / 16};
@@ -323,6 +321,13 @@ void downloadView::drawDownload(download * currDownload, downloadRectangle dldRe
 }
 void downloadView::updateView() {
     std::unique_lock<std::mutex> lock(updateMtx);
+    if (!downloadListLoaded) {
+        // Keep construction side-effect free: the UI gets a first frame before
+        // old download metadata and installed packages are scanned.
+        loadDownloadList();
+        downloadListLoaded = true;
+        fillPage();
+    }
     int selectedTEMP = selected;
     for(int i =0; i < downloadsPerPage; i++){
         download * currDownload = currDownloads[i];

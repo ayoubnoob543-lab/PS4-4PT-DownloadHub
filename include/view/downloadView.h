@@ -65,6 +65,7 @@ private:
     int downloadDateX;
     int packageTypeX;
     YAML::Node downloadsYAML;
+    bool downloadListLoaded = false;
     subView * child;
     Color bgColor{};
     Color textColor{};
