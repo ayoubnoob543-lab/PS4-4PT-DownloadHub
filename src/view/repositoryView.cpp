@@ -430,6 +430,15 @@ int repositoryView::loadSavedRepos() {
                 }
                 if(repoYAML["repoURL"]) {
                     repoURL = repoYAML["repoURL"].as<std::string>();
+                    // Never restore the bundled catalog from an older build.
+                    // It may contain thousands of remote PKGs and can make the
+                    // PS4 crash while the startup views are still initializing.
+                    if (repoURL.find("ayoubnoob543-lab/PS4-4PT-DownloadHub") != std::string::npos &&
+                        repoURL.find("catalog/ps4-homebrew") != std::string::npos) {
+                        LOG << "Skipping persisted bundled catalog: " << repoURL;
+                        removeDir(loadingRepoFolder.c_str());
+                        continue;
+                    }
                     std::string repoYML = repoURL+"repo.yml";
                     fileDownloadRequest repoUpdateRequest(repoYML.c_str(),loadingRepoPath.c_str());
                     if(repoUpdateRequest.initDownload() < 0){

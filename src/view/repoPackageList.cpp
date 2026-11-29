@@ -183,8 +183,9 @@ void repoPackageList::updateView() {
                                             packageRectangle.y + 1 * packageRectangle.height / 8,
                                             textColor, textColor);
                     }
-                    currPackage->getIcon()->Draw(mainScene, repoIconX,
-                                                 packageRectangle.y - 3 * packageRectangle.height / 8);
+                    if (currPackage->getIcon() != nullptr)
+                        currPackage->getIcon()->Draw(mainScene, repoIconX,
+                                                     packageRectangle.y - 3 * packageRectangle.height / 8);
                     printStr = getMainLang()->SIZE;
                     printStr += ": ";
                     printStr += currPackage->getPkgSizeMB();

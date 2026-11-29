@@ -155,7 +155,8 @@ void packageSearch::updateView() {
                 mainScene->DrawText((char *) printStr.c_str(), fontSmall, packageTypeX,
                                     packageRectangle.y - 1 * packageRectangle.height / 8,
                                     textColor, textColor);
-                currPackage->getIcon()->Draw(mainScene, repoIconX, packageRectangle.y - 3 * packageRectangle.height / 8);
+                if (currPackage->getIcon() != nullptr)
+                    currPackage->getIcon()->Draw(mainScene, repoIconX, packageRectangle.y - 3 * packageRectangle.height / 8);
                 if(currPackage->isInstalled()) {
                     if(currPackage->updateAvailable()) {
                         printStr = getMainLang()->UPDATE_AVAILABLE;
@@ -207,7 +208,8 @@ void packageSearch::updateView() {
             mainScene->DrawText((char *) printStr.c_str(), fontSmall, packageTypeX,
                                 packageRectangle.y - 1 * packageRectangle.height / 8,
                                 selectedColor, selectedColor);
-            currPackage->getIcon()->Draw(mainScene, repoIconX, packageRectangle.y - 3 * packageRectangle.height / 8);
+            if (currPackage->getIcon() != nullptr)
+                    currPackage->getIcon()->Draw(mainScene, repoIconX, packageRectangle.y - 3 * packageRectangle.height / 8);
             if(currPackage->isInstalled()) {
                 if(currPackage->updateAvailable()) {
                     printStr = getMainLang()->UPDATE_AVAILABLE;
