@@ -49,18 +49,10 @@ repositoryView::repositoryView(Scene2D * mainScene, FT_Face fontLarge, FT_Face f
     repositoryList = std::shared_ptr<std::vector<repository*>>(new std::vector<repository*>);
 
     loadSavedRepos();
-    bool found = false;
-    for(auto repository : *repositoryList){
-        if(strcasecmp(repository->getRepoURL(),MAIN_URL) == 0) {
-            found = true;
-            break;
-        }
-    }
-    if(!found){
-        repository * repo = repository::fetchRepo(MAIN_URL);
-        if(repo!= nullptr)
-            addRepository(repo);
-    }
+    // Do not create the bundled repository automatically. Its constructor
+    // starts updatePKGS() on a worker thread, which can download a large
+    // catalog while the PS4 views are still being initialized and trigger
+    // CE-34878-0. Users can add a repository explicitly from this view.
 
     int repoX = static_cast<int>(frameWidth*REPO_X_POS);
     this->repoIconX = static_cast<int>(REPO_ICON_POS*repoX);
@@ -433,8 +425,11 @@ int repositoryView::loadSavedRepos() {
                     // Never restore the bundled catalog from an older build.
                     // It may contain thousands of remote PKGs and can make the
                     // PS4 crash while the startup views are still initializing.
-                    if (repoURL.find("ayoubnoob543-lab/PS4-4PT-DownloadHub") != std::string::npos &&
-                        repoURL.find("catalog/ps4-homebrew") != std::string::npos) {
+                    std::string repoURLLower = repoURL;
+                    std::transform(repoURLLower.begin(), repoURLLower.end(), repoURLLower.begin(), ::tolower);
+                    if ((repoURLLower.find("ayoubnoob543-lab/ps4-4pt-downloadhub") != std::string::npos &&
+                         repoURLLower.find("catalog/ps4-homebrew") != std::string::npos) ||
+                        repoURLLower.find("4pt-project.com") != std::string::npos) {
                         LOG << "Skipping persisted bundled catalog: " << repoURL;
                         removeDir(loadingRepoFolder.c_str());
                         continue;
