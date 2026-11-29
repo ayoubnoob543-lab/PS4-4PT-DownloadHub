@@ -37,19 +37,16 @@ jobs:
       - name: Install legacy OpenSSL runtime required by PkgTool.Core
         run: |
           set -euo pipefail
-          # security.ubuntu.com can intermittently fail on hosted runners.
-          # Use APT retries and fall back to the Ubuntu archive mirror.
-          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-retries
-          printf '%s\n' \
-            'deb [arch=amd64] https://security.ubuntu.com/ubuntu focal-security main' \
-            'deb [arch=amd64] https://archive.ubuntu.com/ubuntu focal-security main' \
-            | sudo tee /etc/apt/sources.list.d/focal-security.list
-          for attempt in 1 2 3; do
-            if sudo apt-get -o Acquire::Retries=5 update; then break; fi
-            if [ "$attempt" = 3 ]; then exit 1; fi
-            sleep $((attempt * 10))
-          done
-          sudo apt-get -o Acquire::Retries=5 install -y libssl1.1
+          # PkgTool.Core still requires OpenSSL 1.1, which is not in Ubuntu 24.04.
+          # Install the official Ubuntu Focal amd64 build directly so this step does
+          # not depend on a flaky legacy APT mirror or a focal apt index refresh.
+          SSL_DEB="$RUNNER_TEMP/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb"
+          SSL_URL="https://launchpadlibrarian.net/774729480/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb"
+          curl --fail --location --show-error --retry 5 --retry-all-errors \
+            --connect-timeout 20 --max-time 120 "$SSL_URL" -o "$SSL_DEB"
+          test -s "$SSL_DEB"
+          dpkg-deb --info "$SSL_DEB" | grep -F 'Package: libssl1.1'
+          sudo dpkg --install "$SSL_DEB"
           ldconfig -p | grep -F 'libssl.so.1.1'
 
       - name: Install .NET runtime for PKG tools
