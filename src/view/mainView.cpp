@@ -3,6 +3,7 @@
 //
 #include "../../include/view/mainView.h"
 #include "../../include/utils/AppGraphics.h"
+#include "../../include/utils/PNG.h"
 #include "../../include/view/repositoryView.h"
 #include "../../include/view/homeView.h"
 #include "../../include/view/downloadView.h"
@@ -17,8 +18,10 @@
 bool mainView::updatingView;
 int mainView::updateView() {
     mainScene->FrameBufferClear();
-    // Keep a consistent dark storefront surface behind every tab.
+    // Draw the NOVA HUB identity background before the active view and tabs.
     mainScene->DrawRectangle(0, 0, frameWidth, frameHeight, bgColor);
+    if (background != nullptr)
+        background->Draw(mainScene, 0, 0);
 
     updatingView = true;
     controllerManager->getCurrentSubView()->updateView();
@@ -51,6 +54,10 @@ void mainView::initMainView(bool isFirstRun)  {
     LOG << "Creating a scene" << "\n";
 
     mainScene = new Scene2D(frameWidth, frameHeight, frameDepth);
+
+    std::string backgroundPath = DATA_PATH;
+    backgroundPath += "assets/images/nova-hub-background-1920.png";
+    background = new PNG(backgroundPath.c_str(), frameWidth, frameHeight);
 
     if(!mainScene->Init(0xC000000, 2))
     {
@@ -134,6 +141,8 @@ mainView::~mainView() {
 
     for(auto & subView : subViews)
         delete subView;
+
+    delete background;
 
     LOG << "Deleted subViews";
 

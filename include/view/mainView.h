@@ -15,9 +15,11 @@
 class tabView;
 class ControllerManager;
 class subView;
+class PNG;
 class mainView {
 private:
     Scene2D * mainScene = nullptr;
+    PNG * background = nullptr;
     tabView * tabView = nullptr;
     ControllerManager * controllerManager= nullptr;
     const static int views = VIEWS;

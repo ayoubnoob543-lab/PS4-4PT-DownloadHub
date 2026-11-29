@@ -299,7 +299,7 @@ int networkInit() {
     }
 
     LOG << "Initialized Network";
-    libNetMemId = sceNetPoolCreate("4PT", NET_HEAP_SIZE, 0);
+    libNetMemId = sceNetPoolCreate("NOVA_HUB", NET_HEAP_SIZE, 0);
     if (libNetMemId < 0) {
         LOG << "sceNetPoolCreate failed:";
         return libNetMemId;

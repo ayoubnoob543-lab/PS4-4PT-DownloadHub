@@ -52,7 +52,7 @@ void homeView::loadWelcomeText(){
     std::string welcomeString(getMainLang()->WELCOME_MESSAGE);
     welcomeString.replace(welcomeString.find(".user."),6,username);
     welcomeText = welcomeString + ": " + out.str();
-    welcomeSubText = "AYOUB  |  TU BIBLIOTECA PS4";
+    welcomeSubText = "NOVA HUB  |  TU BIBLIOTECA PS4";
     pkgLink = getMainLang()->PKG_DIRECT_DOWNLOAD;
 }
 void homeView::langChanged() {

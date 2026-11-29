@@ -104,7 +104,7 @@ int LANG::loadDefLang(){
     SOURCE = ("Source: ");
     DOWNLOAD_DATE = ("Download Date: ");
     VERSION = ("Version");
-    WELCOME_MESSAGE = ("Welcome .user. to 4PT\n ") + VERSION;
+    WELCOME_MESSAGE = ("Welcome .user. to NOVA HUB\n ") + VERSION;
     DEVELOPED_BY = ("Developed by: ");
     PKG_DIRECT_DOWNLOAD = ("PKG Direct Download:");
     INVALID_URL = ("INVALID URL");
@@ -352,4 +352,3 @@ int LANG::loadLangFrom(const std::string& langFile) {
 LANG::LANG() {
     loadDefLang();
 }
-

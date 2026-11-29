@@ -148,7 +148,7 @@ int package::install(const char * path) {
         goto err;
     }
 
-    snprintf(buffer, 254, "%s via 4PT", titleID);
+    snprintf(buffer, 254, "%s via NOVA HUB", titleID);
     OrbisBgftDownloadParamEx download_params;
     memset(&download_params, 0, sizeof(download_params));
     download_params.params.entitlementType = 5;
@@ -206,7 +206,7 @@ int package::install() {
         goto err;
     }
 
-    snprintf(buffer, 254, "%s via 4PT", TITLE_ID.c_str());
+    snprintf(buffer, 254, "%s via NOVA HUB", TITLE_ID.c_str());
     OrbisBgftDownloadParam download_params;
     memset(&download_params, 0, sizeof(download_params));
     {

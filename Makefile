@@ -1,10 +1,10 @@
 # Package metadata.
-TITLE       := AYOUB
+TITLE       := NOVA HUB
 VERSION     := 2.77
 TITLE_ID    := PAPT00275
 
 CONTENT_ID  := IV0000-PAPT00275_00-PSAAPTPKG0000000
-PROJNAME    := 4PT
+PROJNAME    := NOVAHUB
 
 # Libraries linked into the ELF.
 LIBS        :=  -lc -lkernel -lc++ -lSceAudioOut -lSceSysmodule -lSceSysCore -lSceSystemService -lSceUserService -lSceAppInstUtil -lSceBgft -lSceVideoOut -lSceFreeType -lScePad -lyaml-cpp -lSceNetCtl -lSceNet -lSceSsl -lSceHttp -lSceCommonDialog -lSceMsgDialog -lSceIme -lSceImeDialog -ljbc
